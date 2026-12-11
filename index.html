@@ -208,8 +208,8 @@ const RULES = {auto:'Auto', both:'G & F', f:'Filles', m:'Garçons'};
 const DEFAULT_OPTS = ['Sur-chope','Fair','Sous-chope'];
 const OPT_EMOJI = ['🚀','🤝','📉'];
 const defaultModes = () => ([
-  {id:'m1', emoji:'🃏', name:'Mode 1 — Le face-à-face', desc:'Un garçon de la liste principale face à une fille de la liste secondaire.',
-   A:['gp'], B:['fs'], pairing:'mixte', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
+  {id:'m1', emoji:'🃏', name:'Mode 1 — Le face-à-face', desc:'Une personne de la liste principale (garçon ou fille) face à quelqu\'un du sexe opposé de la liste secondaire.',
+   A:['gp','fp'], B:['gs','fs'], pairing:'mixte', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
   {id:'m2', emoji:'🌀', name:'Mode 2 — Le grand mélange', desc:'Toutes les listes, en mixte. Les personnes avec une règle perso peuvent aussi être mélangées entre filles.',
    A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
@@ -217,7 +217,7 @@ let S = load();
 let round = null, shuffling = false;
 
 function load(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists) return s; }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&m1.A.join()==='gp'&&m1.B.join()==='fs') Object.assign(m1,defaultModes()[0]); return s; } }catch(e){}
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
 }
@@ -251,13 +251,13 @@ function valid(a,b,m){
 }
 const pairKey = (a,b) => [a.key,b.key].sort().join('|');
 function candidates(m){
-  const A=people(m.A), B=people(m.B), seen=new Set(), out=[];
+  const A=people(m.A), B=people(m.B), seen=new Set(), out=[], shared=m.A.some(l=>m.B.includes(l));
   const played = new Set(m.noRepeat ? S.history.filter(h=>h.mode===m.id&&!h.archived).map(h=>h.pair) : []);
   for(const a of A) for(const b of B){
     if(!valid(a,b,m)) continue;
     const k=pairKey(a,b); if(seen.has(k)||played.has(k)) continue; seen.add(k);
-    // garçon à gauche si paire mixte
-    let L=a,R=b; if(a.g==='f'&&b.g==='m'){L=b;R=a;}
+    // pioches séparées : A à gauche ; pioches communes : garçon à gauche
+    let L=a,R=b; if(shared&&a.g==='f'&&b.g==='m'){L=b;R=a;}
     out.push({a:L,b:R,key:k});
   }
   return out;
