@@ -74,6 +74,7 @@ h2,h3{font-family:'Lilita One';margin:0 0 10px;font-weight:400}
 .v0{background:var(--red)}.v1{background:var(--blue)}.v2{background:var(--green)}
 .tally{display:flex;justify-content:center;gap:10px;margin:14px 0;flex-wrap:wrap}
 .results{margin-top:14px}
+.bar>span:last-child{min-width:5.2em;text-align:right;white-space:nowrap}
 .bar{display:flex;align-items:center;gap:10px;margin:6px 0;font-weight:800}
 .bar .lbl{width:120px}.bar .track{flex:1;height:26px;border:3px solid var(--ink);border-radius:10px;background:#fff;overflow:hidden}
 .bar .fill{height:100%;transition:width .8s}
@@ -163,6 +164,7 @@ body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:col
 #pView .stamp{font-size:30px;margin:4px auto}
 body.ingame h1,body.ingame nav{display:none!important}
 .rv{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.vw{display:inline-block;background:var(--paper);border:3px solid currentColor;border-radius:10px;padding:0 10px;text-shadow:none;transform:rotate(-3deg);animation:stamp .4s ease-out}
 .duel{font-family:'Lilita One';font-weight:400;color:#fff;text-align:center;font-size:clamp(26px,8vw,48px);text-shadow:3px 3px 0 var(--ink);margin:0}
 #pView .rv .stamp{font-size:clamp(22px,7.5vw,40px);white-space:nowrap;margin:10px auto}
 #pView .rv .bar{font-size:16px;margin:10px 0}#pView .rv .track{height:32px}
@@ -381,7 +383,7 @@ function renderVote(){
   if(!round){ $('voteZone').classList.add('hidden'); return; }
   const m=S.modes.find(x=>x.id===round.mode)||mode();
   $('voteZone').classList.remove('hidden');
-  $('question').textContent=`${round.a.name}... ${round.b.name}`;
+  if(round.revealed) $('question').innerHTML=duelHTML(round.a.name,round.b.name,m.options,totals()); else $('question').textContent=`${round.a.name}... ${round.b.name}`;
   const show = round.revealed || !m.secret;
   $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
   $('voteBtns').querySelectorAll('.vote').forEach(b=>b.onclick=()=>{
@@ -406,7 +408,7 @@ function renderVote(){
   if(round.revealed){
     r.classList.remove('hidden');
     const colors=['var(--red)','var(--blue)','var(--green)'];
-    if(party){ r.innerHTML=resultsHTML(m.options,T).replace('class="panel res"','class="res"'); return; }
+    if(party){ r.innerHTML=resultsHTML(m.options,T,null,undefined,true).replace('class="panel res"','class="res"'); return; }
     const v=verdict(T);
     r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
       + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(m.options[v]).toUpperCase()+' !'}</div>`;
@@ -601,9 +603,11 @@ function joinParty(){
   pc.on('message',(t,m)=>{ const s=m.toString(); try{ pst=s?JSON.parse(s):{ph:'end'}; }catch(e){return} if(first&&s){first=false;hello();} renderPlayer(); });
 }
 function pCard(p){ return `<div class="card ${p.g}${PH[p.id]?' hasph':''}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
-function resultsHTML(o,v,w,mine){
-  const tot=v.reduce((a,b)=>a+b,0), vd=verdict(v), colors=['var(--red)','var(--blue)','var(--green)'];
-  return `<div class="stamp" style="color:${vd<0?'#555':colors[vd]};border-color:${vd<0?'#555':colors[vd]}">${vd<0?'ÉGALITÉ !':esc(o[vd]).toUpperCase()+' !'}</div>
+const VCOL=['var(--red)','var(--blue)','var(--green)'];
+function duelHTML(a,b,o,v){ const vd=verdict(v); return `${esc(a)} <span class="vw" style="color:${vd<0?'#fff':VCOL[vd]}">${vd<0?'égalité':esc(o[vd])}</span> ${esc(b)}`; }
+function resultsHTML(o,v,w,mine,noStamp){
+  const tot=v.reduce((a,b)=>a+b,0), vd=verdict(v), colors=VCOL;
+  return `${noStamp?'':`<div class="stamp" style="color:${vd<0?'#555':colors[vd]};border-color:${vd<0?'#555':colors[vd]}">${vd<0?'ÉGALITÉ !':esc(o[vd]).toUpperCase()+' !'}</div>`}
     <div class="panel res">${o.map((x,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(x)}</span><div class="track"><div class="fill" style="width:${tot?v[i]/tot*100:0}%;background:${colors[i]}"></div></div><span><b>${pct(v[i],tot)}</b> · ${v[i]}</span></div>
       ${w&&w[i]&&w[i].length?`<div class="who">${w[i].map(esc).join(', ')}</div>`:''}`).join('')}
       <p class="center" style="margin:6px 0 0"><b>${tot} vote${tot>1?'s':''}</b>${mine!==undefined?` · toi : ${esc(o[mine])}`:''}</p></div>`;
@@ -634,7 +638,7 @@ function renderPlayer(){
   if(s.ph==='vote'){
     h+=`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>
       <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
-  } else h+=`<div class="rv"><h2 class="duel">${esc(s.a.n)}... ${esc(s.b.n)}</h2>${resultsHTML(s.o,s.v)}</div>`;
+  } else h+=`<div class="rv"><h2 class="duel">${duelHTML(s.a.n,s.b.n,s.o,s.v)}</h2>${resultsHTML(s.o,s.v,null,undefined,true)}</div>`;
   V.innerHTML=h;
   V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
