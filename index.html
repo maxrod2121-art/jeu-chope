@@ -116,7 +116,10 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .camw{position:relative;display:inline-block}
 .rmph{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink);background:var(--red);color:#fff;font-size:10px;font-weight:800;line-height:1;padding:0;cursor:pointer}
 .thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;display:block}
-.card img.ph{width:72%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:3px solid var(--ink)}
+.card img.ph{position:absolute;left:0;top:0;width:100%;height:calc(100% - 3em);object-fit:cover;border-radius:14px 14px 0 0;border-bottom:3px solid var(--ink)}
+.card.hasph{justify-content:flex-end;padding:0;overflow:hidden}
+.card.hasph .name{margin:0;height:2.6em;display:flex;align-items:center;justify-content:center;width:100%;padding:0 6px;font-size:clamp(16px,2.6vw,30px)}
+.card.hasph .corner,.card.hasph .tag{display:none}
 /* ---- Écran de jeu (hôte) ---- */
 .orow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:2px dashed #c9b48e}
 .chips span.ok{background:var(--green);color:#fff}
@@ -141,8 +144,9 @@ body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:col
 #pView:not(.hidden){flex:1;display:flex;flex-direction:column;gap:8px}
 .phead{color:#fff;font-weight:800;text-align:center;font-size:14px}
 #pView .board{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;margin:0;flex:1;align-items:center}
-#pView .card{width:100%;max-width:none;aspect-ratio:3/4;min-height:0;padding:8px}
-#pView .card img.ph{width:86%}
+#pView .card{width:100%;max-width:none;aspect-ratio:3/4.4;min-height:0;padding:8px}
+#pView .vote-btns{margin-top:auto}
+#pView .card.hasph .name{font-size:clamp(15px,5vw,26px)}
 #pView .card .suit{font-size:40px}
 #pView .card .name{font-size:clamp(18px,6vw,30px)}
 #pView .vs{font-size:28px}
@@ -151,6 +155,11 @@ body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:col
 #pView .vote{padding:14px 4px;font-size:16px}
 #pView .vote .emoji{font-size:30px}
 #pView .stamp{font-size:30px;margin:4px auto}
+body.ingame h1,body.ingame nav{display:none!important}
+.rv{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px}
+.duel{font-family:'Lilita One';font-weight:400;color:#fff;text-align:center;font-size:clamp(26px,8vw,48px);text-shadow:3px 3px 0 var(--ink);margin:0}
+#pView .rv .stamp{font-size:clamp(22px,7.5vw,40px);white-space:nowrap;margin:10px auto}
+#pView .rv .bar{font-size:16px;margin:10px 0}#pView .rv .track{height:32px}
 #pView .res{padding:10px}#pView .res .bar .lbl{width:96px;font-size:13px}#pView .who{margin-left:0}
 @media(max-width:640px){.modes-pick{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:8px;gap:6px}
  .mode-chip{flex:none;padding:5px 10px;font-size:13px;border-width:2px;box-shadow:0 3px 0 var(--ink)}.mode-chip small{display:none}}
@@ -271,8 +280,8 @@ function setPhoto(id,data){ if(data) PH[id]=data; else delete PH[id]; savePH();
   if(typeof lc!=='undefined'&&lc&&lc.connected) lc.publish(NS+'photo/'+id,data,{retain:true,qos:1}); }
 async function toThumb(file){
   const img=new Image(), url=URL.createObjectURL(file); await new Promise((ok,ko)=>{ img.onload=ok; img.onerror=ko; img.src=url; }); URL.revokeObjectURL(url);
-  const c=document.createElement('canvas'), n=240, sz=Math.min(img.width,img.height); c.width=c.height=n;
-  c.getContext('2d').drawImage(img,(img.width-sz)/2,(img.height-sz)/2,sz,sz,0,0,n,n);
+  const c=document.createElement('canvas'), W=360, H=480, r=Math.min(img.width/3,img.height/4), sw=r*3, sh=r*4; c.width=W; c.height=H;
+  c.getContext('2d').drawImage(img,(img.width-sw)/2,(img.height-sh)/4,sw,sh,0,0,W,H);
   return c.toDataURL('image/jpeg',0.72);
 }
 
@@ -356,7 +365,7 @@ function draw(){
 }
 function showCard(id,p,blur){
   const el=$(id);
-  el.className='card '+p.g+(blur?' shuffling':'');
+  el.className='card '+p.g+(blur?' shuffling':'')+(PH[p.id]?' hasph':'');
   const suit=LIST_DEFS[p.list].icon;
   el.innerHTML=`<span class="corner tl">${suit}</span><span class="corner br">${suit}</span>
     ${face(p.id,p.g)}<div class="name">${esc(p.name)}</div>
@@ -369,7 +378,7 @@ function renderVote(){
   if(!round){ $('voteZone').classList.add('hidden'); return; }
   const m=S.modes.find(x=>x.id===round.mode)||mode();
   $('voteZone').classList.remove('hidden');
-  $('question').textContent=`${round.a.name} avec ${round.b.name}, c'est…`;
+  $('question').textContent=`${round.a.name}... ${round.b.name}`;
   const show = round.revealed || !m.secret;
   $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
   $('voteBtns').querySelectorAll('.vote').forEach(b=>b.onclick=()=>{
@@ -584,7 +593,7 @@ function joinParty(){
   let first=true;
   pc.on('message',(t,m)=>{ const s=m.toString(); try{ pst=s?JSON.parse(s):{ph:'end'}; }catch(e){return} if(first&&s){first=false;hello();} renderPlayer(); });
 }
-function pCard(p){ return `<div class="card ${p.g}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
+function pCard(p){ return `<div class="card ${p.g}${PH[p.id]?' hasph':''}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
 function resultsHTML(o,v,w,mine){
   const tot=v.reduce((a,b)=>a+b,0), vd=verdict(v), colors=['var(--red)','var(--blue)','var(--green)'];
   return `<div class="stamp" style="color:${vd<0?'#555':colors[vd]};border-color:${vd<0?'#555':colors[vd]}">${vd<0?'ÉGALITÉ !':esc(o[vd]).toUpperCase()+' !'}</div>
@@ -606,6 +615,7 @@ function finishParty(){
 }
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
+  document.body.classList.toggle('ingame',s.ph==='vote'||s.ph==='reveal');
   const fsHint=canFS()&&!(document.fullscreenElement||document.webkitFullscreenElement)?'<div class="phead" style="opacity:.8;font-size:12px">👆 Touche l\'écran pour le plein écran</div>':'';
   const head=fsHint+`<div class="phead">🎲 Partie ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
@@ -613,11 +623,11 @@ function renderPlayer(){
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
   if(s.ph==='over') return V.innerHTML=head+overHTML(s.rs||[]);
   const mine=myVotes[s.r];
-  let h=head+`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>`;
+  let h=fsHint;
   if(s.ph==='vote'){
-    h+=`<p class="question">${mine===undefined?'Alors, c\'est…':'✅ Choix envoyé — tu peux changer tant que tout le monde n\'a pas voté'}</p>
+    h+=`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>
       <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
-  } else h+=resultsHTML(s.o,s.v,null,mine)+'<p class="question" style="font-size:15px">⏳ L\'hôte va lancer la manche suivante…</p>';
+  } else h+=`<div class="rv"><h2 class="duel">${esc(s.a.n)}... ${esc(s.b.n)}</h2>${resultsHTML(s.o,s.v)}</div>`;
   V.innerHTML=h;
   V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
