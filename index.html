@@ -210,8 +210,8 @@ const OPT_EMOJI = ['🚀','🤝','📉'];
 const defaultModes = () => ([
   {id:'m1', emoji:'🃏', name:'Mode 1 — Le face-à-face', desc:'Une personne de la liste principale (garçon ou fille) face à quelqu\'un de la liste secondaire, selon les préférences de chacun.',
    A:['gp','fp'], B:['gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
-  {id:'m2', emoji:'🌀', name:'Mode 2 — Le grand mélange', desc:'Toutes les listes, en mixte. Les personnes avec une règle perso peuvent aussi être mélangées entre filles.',
-   A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
+  {id:'m2', emoji:'🌀', name:'Mode 2 — Le grand mélange', desc:'Une personne de la liste principale (garçon ou fille) face à n\'importe qui des 4 listes, en mixte sauf règle perso.',
+   A:['gp','fp'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
   {id:'m3', emoji:'🎰', name:'Mode 3 — Le chaos', desc:'N\'importe qui de n\'importe quelle liste, face à n\'importe qui : seule la préférence de la personne tirée en premier compte (Auto = sexe opposé).',
    A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'strict', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
@@ -219,7 +219,8 @@ let S = load();
 let round = null, shuffling = false;
 
 function load(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); const m3=s.modes.find(m=>m.id==='m3'); if(!m3) s.modes.push(defaultModes()[2]); else if(m3.desc.includes('de chacun')) m3.desc=defaultModes()[2].desc; return s; } }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); const m2=s.modes.find(m=>m.id==='m2'); if(m2&&m2.A.length===4&&m2.pairing==='regles'){ m2.A=['gp','fp']; m2.desc=defaultModes()[1].desc; }
+    const m3=s.modes.find(m=>m.id==='m3'); if(!m3) s.modes.push(defaultModes()[2]); else if(m3.desc.includes('de chacun')) m3.desc=defaultModes()[2].desc; return s; } }catch(e){}
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
 }
@@ -254,7 +255,7 @@ function valid(a,b,m){
 }
 const pairKey = (a,b) => [a.key,b.key].sort().join('|');
 function candidates(m){
-  const A=people(m.A), B=people(m.B), seen=new Set(), out=[], shared=m.A.some(l=>m.B.includes(l));
+  const A=people(m.A), B=people(m.B), seen=new Set(), out=[], shared=m.A.length===m.B.length&&m.A.every(l=>m.B.includes(l));
   const played = new Set(m.noRepeat ? S.history.filter(h=>h.mode===m.id&&!h.archived).map(h=>h.pair) : []);
   for(const a of A) for(const b of B){
     if(!valid(a,b,m)) continue;
