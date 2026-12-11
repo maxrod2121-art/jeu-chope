@@ -516,7 +516,7 @@ $('exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.creat
 $('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.lists)throw 0;S=d;listsChanged();render();alert('Import réussi !');}catch(_){alert('Fichier invalide.');}});};
 
 /* ---------- En ligne (relais MQTT public) ---------- */
-const NS='jdlc-x7q2/', BROKER='wss://broker.emqx.io:8084/mqtt';
+const NS='jdlc-x7q2/', BROKER='wss://broker.hivemq.com:8884/mqtt';
 let cli=null, party=null;
 const mq=()=>mqtt.connect(BROKER,{clientId:'c'+uid()+uid(),connectTimeout:8000,reconnectPeriod:2000});
 function totals(){ const v=[0,0,0]; if(round.hv!=null) v[round.hv]++; Object.values(round.online||{}).forEach(c=>v[c]++); return v; }
@@ -664,13 +664,17 @@ function rerenderLists(){
   if(key){ const n=$('lists').querySelector(key); if(n){ n.value=val; n.focus(); try{n.setSelectionRange(sel,sel);}catch(e){} } }
 }
 if(typeof mqtt!=='undefined'){
-  lc=mq(); let got=false;
+  lc=mq(); let got=false; const seenPh=new Set();
   lc.on('connect',()=>{ setSync('🟢 en direct'); lc.subscribe(NS+'lists',{qos:1}); lc.subscribe(NS+'photo/+',{qos:1});
-    setTimeout(()=>{ if(!got&&Object.values(S.lists).some(l=>l.length)) pubLists(); },3000); });
+    setTimeout(()=>{ if(!got&&Object.values(S.lists).some(l=>l.length)) pubLists();
+      // renvoie les photos locales que le serveur n'a pas
+      const ids=new Set(Object.values(S.lists).flat().map(p=>p.id));
+      Object.keys(PH).forEach(id=>{ if(ids.has(id)&&!seenPh.has(id)) lc.publish(NS+'photo/'+id,PH[id],{retain:true,qos:1}); });
+    },4000); });
   lc.on('offline',()=>setSync('🔴 hors ligne'));
   lc.on('message',(t,m)=>{
     if(t.startsWith(NS+'photo/')){ const id=t.slice((NS+'photo/').length), v=m.toString();
-      if(v&&!PHOTO_RE.test(v)) return; if((PH[id]||'')===v) return; if(v) PH[id]=v; else delete PH[id]; savePH(); rerenderLists(); return; }
+      seenPh.add(id); if(v&&!PHOTO_RE.test(v)) return; if((PH[id]||'')===v) return; if(v) PH[id]=v; else delete PH[id]; savePH(); rerenderLists(); return; }
     got=true; let d; try{d=JSON.parse(m)}catch(e){return}
     if(!d||!d.lists) return;
     if((d.ts||0)>(S.listsTs||0)){ S.lists=d.lists; S.listsTs=d.ts; save(); rerenderLists(); renderModePick(); renderModes(); }
