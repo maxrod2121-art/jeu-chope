@@ -410,12 +410,13 @@ function draw(){
   shuffling=true; $('voteZone').classList.add('hidden');
   const d=$('dice'); d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll');
   const A=people(m.A), B=people(m.B); let n=0;
+  if(party){ const sm=p=>({n:p.name,g:p.g,id:p.id}); drawing={pa:A.map(sm),pb:B.map(sm)}; pub(); }
   ['cardA','cardB'].forEach(id=>$(id).classList.add('shuffling'));
   const t=setInterval(()=>{
     showCard('cardA', A[Math.floor(Math.random()*A.length)], true);
     showCard('cardB', B[Math.floor(Math.random()*B.length)], true);
     if(++n>12){
-      clearInterval(t); shuffling=false;
+      clearInterval(t); shuffling=false; drawing=null;
       ['cardA','cardB'].forEach(id=>$(id).classList.remove('shuffling'));
       showCard('cardA',pick.a); showCard('cardB',pick.b);
       if(party){ party.num++; party.over=false; }
@@ -656,8 +657,10 @@ function autoReveal(){
   if(!party||!round||round.revealed) return;
   const p=progress(); if(p.n&&p.nv>=p.n){ round.revealed=true; renderVote(); }
 }
+let drawing=null;
 function pub(){
   if(!cli||!party) return;
+  if(drawing&&!party.over) return cli.publish(NS+party.code+'/state',JSON.stringify({ph:'draw',k:party.num+1,t:party.total,...drawing}),{retain:true});
   const p=progress();
   const st={ph:party.over?'over':!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv, k:party.num, t:party.total};
   if(party.over) st.rs=party.rounds;
@@ -736,15 +739,18 @@ function finishParty(){
   $('again').onclick=()=>{ party.num=0; party.rounds=[]; party.over=false; $('playMsg').innerHTML=''; pub(); draw(); };
   pub();
 }
+let drawT=null;
 function renderPlayer(){
-  const V=$('pView'), s=pst||{};
-  document.body.classList.toggle('ingame',s.ph==='vote'||s.ph==='reveal');
+  const V=$('pView'), s=pst||{}; clearInterval(drawT);
+  document.body.classList.toggle('ingame',s.ph==='vote'||s.ph==='reveal'||s.ph==='draw');
   const fsHint=canFS()&&!(document.fullscreenElement||document.webkitFullscreenElement)?'<div class="phead" style="opacity:.8;font-size:12px">👆 Touche l\'écran pour le plein écran</div>':'';
   const head=fsHint+`<div class="phead">🎲 Partie ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
   if(s.ph==='end') return V.innerHTML=head+'<div class="msg">La partie est terminée ! 🎉</div>';
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
   if(s.ph==='over') return V.innerHTML=head+overHTML(s.rs||[]);
+  if(s.ph==='draw'&&s.pa&&s.pa.length&&s.pb&&s.pb.length){ V.innerHTML=fsHint+'<div class="board"></div>'; const b=V.querySelector('.board'), rnd=a=>a[Math.floor(Math.random()*a.length)]; let n=0;
+    const tick=()=>{ b.innerHTML=pCard(rnd(s.pa))+'<div class="vs">VS</div>'+pCard(rnd(s.pb)); if(++n>25) clearInterval(drawT); }; tick(); drawT=setInterval(tick,80); return; }
   const mine=myVotes[s.r];
   let h=fsHint;
   if(s.tr){
