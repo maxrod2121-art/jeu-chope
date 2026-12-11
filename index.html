@@ -112,9 +112,43 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .cam{cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--ink);border-radius:6px;font-size:18px}
 .thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;display:block}
 .card img.ph{width:72%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:3px solid var(--ink)}
+/* ---- Écran de jeu (hôte) ---- */
+.chips span.ok{background:var(--green);color:#fff}
+.who{font-size:13px;margin:-2px 0 6px 130px;opacity:.85}
+.res .bar .lbl{width:120px}
+body.stage{padding:0}
+body.stage .table{max-width:none;min-height:100vh;border:0;outline:0;border-radius:0;padding:10px 14px;display:flex;flex-direction:column}
+body.stage h1,body.stage .subtitle,body.stage nav,body.stage #modePick{display:none}
+body.stage #tab-play{flex:1;display:flex;flex-direction:column}
+body.stage .party{gap:10px;margin:0 0 6px}
+body.stage .code{font-size:34px;letter-spacing:5px;padding:0 12px}
+body.stage .board{flex:1;margin:6px 0;gap:10px}
+body.stage .card{max-width:none;width:min(40vw,46vh);aspect-ratio:3/4}
+body.stage .card .name{font-size:clamp(24px,4.5vw,52px)}
+body.stage .vs{font-size:clamp(30px,6vw,64px)}
+/* ---- Vue joueur plein écran ---- */
+body.player.joined{padding:0}
+body.player.joined .table{min-height:100vh;min-height:100dvh;border:0;outline:0;border-radius:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom));max-width:none;display:flex;flex-direction:column}
+body.player.joined h1{font-size:20px;text-shadow:2px 2px 0 var(--red);margin:0 0 4px}
+body.player.joined nav{margin-bottom:6px}body.player.joined nav button{font-size:13px;padding:4px 10px;box-shadow:0 2px 0 var(--ink)}
+body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:column}
+#pView:not(.hidden){flex:1;display:flex;flex-direction:column;gap:8px}
+.phead{color:#fff;font-weight:800;text-align:center;font-size:14px}
+#pView .board{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;margin:0;flex:1;align-items:center}
+#pView .card{width:100%;max-width:none;aspect-ratio:3/4;min-height:0;padding:8px}
+#pView .card img.ph{width:86%}
+#pView .card .suit{font-size:40px}
+#pView .card .name{font-size:clamp(18px,6vw,30px)}
+#pView .vs{font-size:28px}
+#pView .question{font-size:17px;margin:0}
+#pView .vote-btns{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#pView .vote{padding:14px 4px;font-size:16px}
+#pView .vote .emoji{font-size:30px}
+#pView .stamp{font-size:30px;margin:4px auto}
+#pView .res{padding:10px}#pView .res .bar .lbl{width:96px;font-size:13px}#pView .who{margin-left:0}
 @media(max-width:640px){.modes-pick{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:8px;gap:6px}
  .mode-chip{flex:none;padding:5px 10px;font-size:13px;border-width:2px;box-shadow:0 3px 0 var(--ink)}.mode-chip small{display:none}}
-@media(max-width:640px){.board{grid-template-columns:1fr;}.vs{text-align:center}.card{max-width:200px;aspect-ratio:auto;min-height:180px}.vote-btns{gap:8px}}
+@media(max-width:640px){body:not(.stage) .board{grid-template-columns:1fr;}body.stage .board{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}body.stage .card{width:100%;min-height:0}body.stage .qr,body.stage .pinfo .chips{display:none}.vs{text-align:center}.card{max-width:200px;aspect-ratio:auto;min-height:180px}.vote-btns{gap:8px}}
 </style>
 </head>
 <body>
@@ -334,19 +368,26 @@ function renderVote(){
   $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
   $('voteBtns').querySelectorAll('.vote').forEach(b=>b.onclick=()=>{
     if(round.revealed) return;
+    if(party&&!party.hostPlays) return;
     const i=+b.dataset.i; round.hv=i;
     b.animate([{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:180});
-    renderVote();
+    afterVote();
   });
   const T=totals(), tot=T.reduce((a,b)=>a+b,0);
-  $('totalVotes').textContent=`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
+  const P=progress();
+  $('totalVotes').textContent=party?`🗳️ ${P.nv}/${P.n} ont voté`:`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
+  $('voteBtns').classList.toggle('hidden',!!(party&&!party.hostPlays));
+  $('undoVote').classList.toggle('hidden',!!(party&&!party.hostPlays));
   $('undoVote').disabled=round.hv==null||round.revealed;
   $('reveal').disabled=round.revealed||!tot;
-  $('next').disabled=!tot;
+  $('next').disabled=party?false:!tot;
+  $('next').textContent=party?'▶ Manche suivante':'✅ Valider & suivant';
+  $('reveal').textContent=party?'👀 Révéler maintenant':'👀 Révéler';
   const r=$('results');
   if(round.revealed){
     r.classList.remove('hidden');
     const colors=['var(--red)','var(--blue)','var(--green)'];
+    if(party){ r.innerHTML=resultsHTML(m.options,T,voterNames()).replace('class="panel res"','class="res"'); return; }
     const v=verdict(T);
     r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
       + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(m.options[v]).toUpperCase()+' !'}</div>`;
@@ -356,12 +397,12 @@ function renderVote(){
 const pct=(x,t)=>t?Math.round(x/t*100)+'%':'0%';
 const fmtV=v=>{const t=v.reduce((a,b)=>a+b,0);return v.map((x,i)=>`${OPT_EMOJI[i]} ${x} (${pct(x,t)})`).join(' ');};
 function verdict(v){ const mx=Math.max(...v); if(!mx) return -1; const w=v.map((x,i)=>x===mx?i:-1).filter(i=>i>=0); return w.length>1?-1:w[0]; }
-$('undoVote').onclick=()=>{ if(!round) return; round.hv=null; renderVote(); };
+$('undoVote').onclick=()=>{ if(!round) return; round.hv=null; afterVote(); };
 $('reveal').onclick=()=>{ round.revealed=true; renderVote(); pub(); };
 $('next').onclick=()=>{
   if(!round) return;
   const m=S.modes.find(x=>x.id===round.mode);
-  S.history.unshift({id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair,
+  if(totals().some(x=>x)) S.history.unshift({id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair,
     a:{name:round.a.name,key:round.a.key}, b:{name:round.b.name,key:round.b.key}, votes:totals(), options:[...(m?m.options:DEFAULT_OPTS)]});
   save(); round=null; renderVote(); pub(); draw();
 };
@@ -461,35 +502,64 @@ function totals(){ const v=[0,0,0]; if(round.hv!=null) v[round.hv]++; Object.val
 function hostStart(){
   if(typeof mqtt==='undefined') return $('partyBar').innerHTML='<div class="msg">Pas de connexion internet.</div>';
   const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
-  party={code,players:{},ok:false}; cli=mq();
+  party={code,players:{},ok:false,hostPlays:true}; cli=mq();
   cli.on('connect',()=>{party.ok=true;cli.subscribe(NS+code+'/up');pub();renderParty();});
   cli.on('message',(t,m)=>{let d;try{d=JSON.parse(m)}catch(e){return}
     if(d.t==='join'&&d.pid){party.players[d.pid]=String(d.name||'?').slice(0,20);renderParty();pub();}
-    if(d.t==='vote'&&round&&d.r===round.id&&!round.revealed&&[0,1,2].includes(d.c)){round.online[d.pid]=d.c;renderVote();}
+    if(d.t==='leave'&&d.pid){delete party.players[d.pid];renderParty();autoReveal();pub();}
+    if(d.t==='vote'&&round&&d.r===round.id&&!round.revealed&&[0,1,2].includes(d.c)){round.online[d.pid]=d.c;afterVote();}
   });
+  setStage(true); try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}
   renderParty();
 }
-function hostStop(){ if(cli){cli.publish(NS+party.code+'/state','',{retain:true});setTimeout(c=>c.end(),500,cli);} cli=null;party=null;renderParty(); }
+function hostStop(){ if(cli){cli.publish(NS+party.code+'/state','',{retain:true});setTimeout(c=>c.end(),500,cli);} cli=null;party=null;setStage(false);
+  try{document.fullscreenElement&&document.exitFullscreen();}catch(e){} renderParty(); renderVote(); }
+function setStage(on){ document.body.classList.toggle('stage',on); }
+// qui doit voter : joueurs connectés (+ l'hôte s'il joue)
+function progress(){
+  if(!party||!round) return {nv:0,n:0};
+  const ids=Object.keys(party.players);
+  let n=ids.length, nv=ids.filter(id=>round.online[id]!=null).length;
+  if(party.hostPlays){ n++; if(round.hv!=null) nv++; }
+  return {nv,n};
+}
+function afterVote(){ renderVote(); renderParty(); autoReveal(); pub(); }
+function autoReveal(){
+  if(!party||!round||round.revealed) return;
+  const p=progress(); if(p.n&&p.nv>=p.n){ round.revealed=true; renderVote(); }
+}
+function voterNames(){
+  const w=[[],[],[]];
+  Object.entries(round.online).forEach(([id,c])=>w[c].push(party&&party.players[id]||'?'));
+  if(round.hv!=null) w[round.hv].push('Hôte');
+  return w;
+}
 function pub(){
   if(!cli||!party) return;
-  const st={ph:!round?'wait':round.revealed?'reveal':'vote', n:Object.keys(party.players).length};
+  const p=progress();
+  const st={ph:!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv};
   if(round){ const m=S.modes.find(x=>x.id===round.mode)||mode();
     Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
-    if(round.revealed) st.v=totals(); }
+    if(round.revealed){ st.v=totals(); st.w=voterNames(); } }
   cli.publish(NS+party.code+'/state',JSON.stringify(st),{retain:true});
 }
 function renderParty(){
   const el=$('partyBar');
   if(!party){ el.innerHTML='<button class="btn yellow" id="hostGo">🌐 Créer une partie en ligne</button>'; $('hostGo').onclick=hostStart; return; }
-  const link=location.origin+location.pathname+'?code='+party.code, names=Object.values(party.players);
-  el.innerHTML=`<div><div style="font-weight:800">Code de la partie</div><div class="code">${party.code}</div></div>
+  const link=location.origin+location.pathname+'?code='+party.code, ids=Object.keys(party.players);
+  const voted=id=>round&&round.online[id]!=null;
+  el.innerHTML=`<div class="pcode"><div class="code">${party.code}</div></div>
     <div class="qr" id="qr"></div>
-    <div><div style="font-weight:800;margin-bottom:6px">${party.ok?`👥 ${names.length} joueur(s)`:'⏳ Connexion…'}</div>
-      <div class="chips">${names.map(n=>`<span>${esc(n)}</span>`).join('')}</div>
-      <div class="help" style="color:#fff;margin:6px 0">${esc(link)}</div>
-      <button class="btn small red" id="hostEnd">Terminer la partie</button></div>`;
+    <div class="pinfo"><div style="font-weight:800;margin-bottom:6px">${party.ok?`👥 ${ids.length} joueur(s)`:'⏳ Connexion…'}</div>
+      <div class="chips">${ids.map(id=>`<span class="${voted(id)?'ok':''}">${voted(id)?'✅ ':''}${esc(party.players[id])}</span>`).join('')}</div>
+      <div class="row" style="justify-content:center;margin-top:6px">
+        <label style="font-weight:800;font-size:13px"><input type="checkbox" id="hostPlays" ${party.hostPlays?'checked':''}> Je vote aussi</label>
+        <button class="btn small" id="stageBtn">${document.body.classList.contains('stage')?'⚙️ Réglages':'⛶ Écran de jeu'}</button>
+        <button class="btn small red" id="hostEnd">Terminer</button></div></div>`;
   $('hostEnd').onclick=()=>{ if(confirm('Terminer la partie en ligne ?')) hostStop(); };
-  if(window.QRCode) new QRCode($('qr'),{text:link,width:110,height:110}); else $('qr').remove();
+  $('hostPlays').onchange=e=>{ party.hostPlays=e.target.checked; if(!party.hostPlays&&round) round.hv=null; afterVote(); };
+  $('stageBtn').onclick=()=>{ setStage(!document.body.classList.contains('stage')); renderParty(); };
+  if(window.QRCode) new QRCode($('qr'),{text:link,width:96,height:96}); else $('qr').remove();
 }
 
 /* ---------- Côté joueur ---------- */
@@ -500,32 +570,36 @@ function joinParty(){
   if(pCode.length!==4||!pName) return $('jErr').textContent='Entre le code à 4 lettres et ton pseudo.';
   if(typeof mqtt==='undefined') return $('jErr').textContent='Pas de connexion internet.';
   try{localStorage.setItem('jdlc-name',pName);}catch(e){}
-  $('jErr').textContent='Connexion…'; pc&&pc.end(); pc=mq();
+  $('jErr').textContent='Connexion…'; pc&&pc.end();
+  pc=mqtt.connect(BROKER,{clientId:'c'+uid()+uid(),connectTimeout:8000,reconnectPeriod:2000,
+    will:{topic:NS+pCode+'/up',payload:JSON.stringify({t:'leave',pid}),qos:0,retain:false}});
   const hello=()=>pc.publish(NS+pCode+'/up',JSON.stringify({t:'join',pid,name:pName}));
   pc.on('connect',()=>{ pc.subscribe(NS+pCode+'/state'); hello();
-    $('joinForm').classList.add('hidden'); $('pView').classList.remove('hidden'); pst=pst||{ph:'none'}; renderPlayer(); });
+    $('joinForm').classList.add('hidden'); $('pView').classList.remove('hidden'); document.body.classList.add('joined');
+    pst=pst||{ph:'none'}; renderPlayer(); });
   let first=true;
-  pc.on('message',(t,m)=>{ const s=m.toString(); pst=s?JSON.parse(s):{ph:'end'}; if(first&&s){first=false;hello();} renderPlayer(); });
+  pc.on('message',(t,m)=>{ const s=m.toString(); try{ pst=s?JSON.parse(s):{ph:'end'}; }catch(e){return} if(first&&s){first=false;hello();} renderPlayer(); });
 }
 function pCard(p){ return `<div class="card ${p.g}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
+function resultsHTML(o,v,w,mine){
+  const tot=v.reduce((a,b)=>a+b,0), vd=verdict(v), colors=['var(--red)','var(--blue)','var(--green)'];
+  return `<div class="stamp" style="color:${vd<0?'#555':colors[vd]};border-color:${vd<0?'#555':colors[vd]}">${vd<0?'ÉGALITÉ !':esc(o[vd]).toUpperCase()+' !'}</div>
+    <div class="panel res">${o.map((x,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(x)}</span><div class="track"><div class="fill" style="width:${tot?v[i]/tot*100:0}%;background:${colors[i]}"></div></div><span><b>${pct(v[i],tot)}</b> · ${v[i]}</span></div>
+      ${w&&w[i]&&w[i].length?`<div class="who">${w[i].map(esc).join(', ')}</div>`:''}`).join('')}
+      <p class="center" style="margin:6px 0 0"><b>${tot} vote${tot>1?'s':''}</b>${mine!==undefined?` · toi : ${esc(o[mine])}`:''}</p></div>`;
+}
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
-  const head=`<p class="question" style="font-size:16px">👤 ${esc(pName)} · partie ${esc(pCode)}</p>`;
+  const head=`<div class="phead">👤 ${esc(pName)} · ${esc(pCode)}${s.n?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
   if(s.ph==='end') return V.innerHTML=head+'<div class="msg">La partie est terminée ! 🎉</div>';
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
   const mine=myVotes[s.r];
-  let h=head+`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>
-    <p class="question">${esc(s.a.n)} avec ${esc(s.b.n)}, c'est…</p>`;
+  let h=head+`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>`;
   if(s.ph==='vote'){
-    h+=`<div class="vote-btns" style="grid-template-columns:1fr">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>
-      <p class="question" style="font-size:16px;margin-top:12px">${mine===undefined?'Vote !':'✅ Vote envoyé — tu peux encore changer'}</p>`;
-  } else {
-    const tot=s.v.reduce((a,b)=>a+b,0), v=verdict(s.v), colors=['var(--red)','var(--blue)','var(--green)'];
-    h+=`<div class="panel">${s.o.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:${tot?s.v[i]/tot*100:0}%;background:${colors[i]}"></div></div><span>${s.v[i]}</span></div>`).join('')}
-      <div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(s.o[v]).toUpperCase()+' !'}</div>
-      ${mine!==undefined?`<p class="center"><b>Toi : ${esc(s.o[mine])}</b></p>`:''}</div>`;
-  }
+    h+=`<p class="question">${mine===undefined?'Alors, c\'est…':'✅ Choix envoyé — tu peux changer tant que tout le monde n\'a pas voté'}</p>
+      <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
+  } else h+=resultsHTML(s.o,s.v,s.w,mine)+'<p class="question" style="font-size:15px">⏳ L\'hôte va lancer la manche suivante…</p>';
   V.innerHTML=h;
   V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
