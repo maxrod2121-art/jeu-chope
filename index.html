@@ -168,9 +168,7 @@ body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:col
     <div class="panel" id="joinForm" style="max-width:420px;margin:0 auto">
       <h2>📱 Rejoindre une partie</h2>
       <label><b>Code de la partie</b></label>
-      <input type="text" id="jCode" maxlength="4" style="text-transform:uppercase;font-size:28px;letter-spacing:6px;text-align:center;margin-bottom:10px">
-      <label><b>Ton pseudo</b></label>
-      <input type="text" id="jName" maxlength="20" style="margin-bottom:12px">
+      <input type="text" id="jCode" maxlength="4" style="text-transform:uppercase;font-size:28px;letter-spacing:6px;text-align:center;margin-bottom:12px">
       <button class="btn red" id="jGo" style="width:100%">C'est parti !</button>
       <p class="help" id="jErr"></p>
     </div>
@@ -552,7 +550,7 @@ function renderParty(){
   el.innerHTML=`<div class="pcode"><div class="code">${party.code}</div></div>
     <div class="qr" id="qr"></div>
     <div class="pinfo"><div style="font-weight:800;margin-bottom:6px">${party.ok?`👥 ${ids.length} joueur(s)`:'⏳ Connexion…'}</div>
-      <div class="chips">${ids.map(id=>`<span class="${voted(id)?'ok':''}">${voted(id)?'✅ ':''}${esc(party.players[id])}</span>`).join('')}</div>
+      <div class="chips">${ids.map(id=>`<span class="${voted(id)?'ok':''}">${voted(id)?'✅':'⏳'}</span>`).join('')}</div>
       <div class="row" style="justify-content:center;margin-top:6px">
         <label style="font-weight:800;font-size:13px"><input type="checkbox" id="hostPlays" ${party.hostPlays?'checked':''}> Je vote aussi</label>
         <button class="btn small" id="stageBtn">${document.body.classList.contains('stage')?'⚙️ Réglages':'⛶ Écran de jeu'}</button>
@@ -567,10 +565,9 @@ function renderParty(){
 let pc=null, pst=null, myVotes={}, pCode='', pName='';
 let pid; try{ pid=localStorage.getItem('jdlc-pid')||uid()+uid(); localStorage.setItem('jdlc-pid',pid);}catch(e){ pid=uid()+uid(); }
 function joinParty(){
-  pCode=$('jCode').value.trim().toUpperCase(); pName=$('jName').value.trim();
-  if(pCode.length!==4||!pName) return $('jErr').textContent='Entre le code à 4 lettres et ton pseudo.';
+  pCode=$('jCode').value.trim().toUpperCase(); pName='Joueur';
+  if(pCode.length!==4) return $('jErr').textContent='Entre le code à 4 lettres.';
   if(typeof mqtt==='undefined') return $('jErr').textContent='Pas de connexion internet.';
-  try{localStorage.setItem('jdlc-name',pName);}catch(e){}
   $('jErr').textContent='Connexion…'; pc&&pc.end();
   pc=mqtt.connect(BROKER,{clientId:'c'+uid()+uid(),connectTimeout:8000,reconnectPeriod:2000,
     will:{topic:NS+pCode+'/up',payload:JSON.stringify({t:'leave',pid}),qos:0,retain:false}});
@@ -602,7 +599,7 @@ function finishParty(){
 }
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
-  const head=`<div class="phead">👤 ${esc(pName)} · ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
+  const head=`<div class="phead">🎲 Partie ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
   if(s.ph==='end') return V.innerHTML=head+'<div class="msg">La partie est terminée ! 🎉</div>';
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
@@ -619,9 +616,8 @@ function renderPlayer(){
 }
 $('jGo').onclick=joinParty;
 { const q=new URLSearchParams(location.search).get('code');
-  try{ $('jName').value=localStorage.getItem('jdlc-name')||''; }catch(e){}
   if(q){ document.body.classList.add('player'); $('jCode').value=q.toUpperCase();
-    ['play','lists','modes','history'].forEach(t=>$('tab-'+t).classList.add('hidden')); $('tab-join').classList.remove('hidden'); } }
+    ['play','lists','modes','history'].forEach(t=>$('tab-'+t).classList.add('hidden')); $('tab-join').classList.remove('hidden'); joinParty(); } }
 window.addEventListener('beforeunload',()=>{ if(party) hostStop(); });
 
 /* ---------- Listes partagées en direct ---------- */
