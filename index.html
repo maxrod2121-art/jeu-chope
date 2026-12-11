@@ -372,10 +372,7 @@ function draw(){
 function showCard(id,p,blur){
   const el=$(id);
   el.className='card '+p.g+(blur?' shuffling':'')+(PH[p.id]?' hasph':'');
-  const suit=LIST_DEFS[p.list].icon;
-  el.innerHTML=`<span class="corner tl">${suit}</span><span class="corner br">${suit}</span>
-    ${face(p.id,p.g)}<div class="name">${esc(p.name)}</div>
-    <span class="tag">${esc(LIST_DEFS[p.list].name)}${p.rule&&p.rule!=='auto'?' · '+RULES[p.rule]:''}</span>`;
+  el.innerHTML=`${face(p.id,p.g)}<div class="name">${esc(p.name)}</div>`;
 }
 $('dice').onclick=draw;
 
