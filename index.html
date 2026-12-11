@@ -113,6 +113,8 @@ th,td{border-bottom:2px dashed #c9b48e;padding:6px;text-align:left}
 th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .help{font-size:13px;opacity:.8}
 .cam{cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--ink);border-radius:6px;font-size:18px}
+.camw{position:relative;display:inline-block}
+.rmph{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink);background:var(--red);color:#fff;font-size:10px;font-weight:800;line-height:1;padding:0;cursor:pointer}
 .thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;display:block}
 .card img.ph{width:72%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:3px solid var(--ink)}
 /* ---- Écran de jeu (hôte) ---- */
@@ -424,7 +426,7 @@ function renderLists(){
     <div class="list ${d.g}"><h3>${d.icon} ${d.name}<span class="count-badge">${S.lists[k].length}</span></h3>
       <textarea placeholder="Ajouter des noms…" data-add="${k}"></textarea>
       <button class="btn small green" data-addbtn="${k}" style="margin:6px 0 8px">➕ Ajouter</button>
-      ${S.lists[k].map(p=>`<div class="person"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label><input type="text" class="pname" data-name="${k}:${p.id}" value="${esc(p.name)}">
+      ${S.lists[k].map(p=>`<div class="person"><span class="camw"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${PH[p.id]?`<button class="rmph" data-rmph="${p.id}" title="Enlever la photo">✕</button>`:''}</span><input type="text" class="pname" data-name="${k}:${p.id}" value="${esc(p.name)}">
         <select data-rule="${k}:${p.id}">${Object.entries(RULES).map(([r,l])=>`<option value="${r}" ${(p.rule||'auto')===r?'selected':''}>${l}</option>`).join('')}</select>
         <button class="x" data-del="${k}:${p.id}">✕</button></div>`).join('')||'<p class="help">Liste vide</p>'}
     </div>`).join('');
@@ -437,6 +439,7 @@ function renderLists(){
   $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;listsChanged();});
   $('lists').querySelectorAll('[data-name]').forEach(i=>i.onchange=()=>{const[k,id]=i.dataset.name.split(':');const v=i.value.trim();if(!v){i.value=S.lists[k].find(p=>p.id===id).name;return;}S.lists[k].find(p=>p.id===id).name=v;listsChanged();});
   $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);if(PH[id])setPhoto(id,'');listsChanged();renderLists();});
+  $('lists').querySelectorAll('[data-rmph]').forEach(b=>b.onclick=()=>{ setPhoto(b.dataset.rmph,''); renderLists(); });
   $('lists').querySelectorAll('[data-photo]').forEach(i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;try{setPhoto(i.dataset.photo,await toThumb(f));renderLists();}catch(e){alert('Image illisible, essaie une autre photo.');}});
 }
 
