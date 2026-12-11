@@ -212,12 +212,14 @@ const defaultModes = () => ([
    A:['gp','fp'], B:['gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
   {id:'m2', emoji:'🌀', name:'Mode 2 — Le grand mélange', desc:'Toutes les listes, en mixte. Les personnes avec une règle perso peuvent aussi être mélangées entre filles.',
    A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
+  {id:'m3', emoji:'🎰', name:'Mode 3 — Le chaos', desc:'N\'importe qui de n\'importe quelle liste, face à n\'importe qui : seules les préférences de chacun comptent (Auto = sexe opposé).',
+   A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'strict', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
 let S = load();
 let round = null, shuffling = false;
 
 function load(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); return s; } }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); if(!s.modes.some(m=>m.id==='m3')) s.modes.push(defaultModes()[2]); return s; } }catch(e){}
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
 }
@@ -243,6 +245,7 @@ const ruleOk = (p,o) => p.rule==='both' ? true : p.rule==='f' ? o.g==='f' : p.ru
 function valid(a,b,m){
   if(a.key===b.key) return false;
   if(m.pairing==='libre') return true;
+  if(m.pairing==='strict'){ const ok=(p,o)=>(p.rule||'auto')==='auto'?p.g!==o.g:ruleOk(p,o); return ok(a,b)&&ok(b,a); }
   if(!ruleOk(a,b) || !ruleOk(b,a)) return false;
   if(m.pairing==='mixte') return a.g!==b.g;
   // règles perso : si personne n'a de règle, il faut du mixte
@@ -385,6 +388,7 @@ function renderModes(){
           <select data-f="pairing" data-m="${m.id}">
             <option value="mixte" ${m.pairing==='mixte'?'selected':''}>Mixte (garçon / fille)</option>
             <option value="regles" ${m.pairing==='regles'?'selected':''}>Mixte + règles perso</option>
+            <option value="strict" ${m.pairing==='strict'?'selected':''}>Préférences réciproques</option>
             <option value="libre" ${m.pairing==='libre'?'selected':''}>Libre (tout le monde)</option>
           </select>
           <div class="checks" style="margin-top:8px">
