@@ -387,7 +387,7 @@ function renderVote(){
   if(round.revealed){
     r.classList.remove('hidden');
     const colors=['var(--red)','var(--blue)','var(--green)'];
-    if(party){ r.innerHTML=resultsHTML(m.options,T,voterNames()).replace('class="panel res"','class="res"'); return; }
+    if(party){ r.innerHTML=resultsHTML(m.options,T).replace('class="panel res"','class="res"'); return; }
     const v=verdict(T);
     r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
       + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(m.options[v]).toUpperCase()+' !'}</div>`;
@@ -528,19 +528,13 @@ function autoReveal(){
   if(!party||!round||round.revealed) return;
   const p=progress(); if(p.n&&p.nv>=p.n){ round.revealed=true; renderVote(); }
 }
-function voterNames(){
-  const w=[[],[],[]];
-  Object.entries(round.online).forEach(([id,c])=>w[c].push(party&&party.players[id]||'?'));
-  if(round.hv!=null) w[round.hv].push('Hôte');
-  return w;
-}
 function pub(){
   if(!cli||!party) return;
   const p=progress();
   const st={ph:!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv};
   if(round){ const m=S.modes.find(x=>x.id===round.mode)||mode();
     Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
-    if(round.revealed){ st.v=totals(); st.w=voterNames(); } }
+    if(round.revealed){ st.v=totals(); } }
   cli.publish(NS+party.code+'/state',JSON.stringify(st),{retain:true});
 }
 function renderParty(){
@@ -599,7 +593,7 @@ function renderPlayer(){
   if(s.ph==='vote'){
     h+=`<p class="question">${mine===undefined?'Alors, c\'est…':'✅ Choix envoyé — tu peux changer tant que tout le monde n\'a pas voté'}</p>
       <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
-  } else h+=resultsHTML(s.o,s.v,s.w,mine)+'<p class="question" style="font-size:15px">⏳ L\'hôte va lancer la manche suivante…</p>';
+  } else h+=resultsHTML(s.o,s.v,null,mine)+'<p class="question" style="font-size:15px">⏳ L\'hôte va lancer la manche suivante…</p>';
   V.innerHTML=h;
   V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
