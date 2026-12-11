@@ -132,9 +132,15 @@ body.stage #tab-play{flex:1;display:flex;flex-direction:column}
 body.stage .party{gap:10px;margin:0 0 6px}
 body.stage .code{font-size:34px;letter-spacing:5px;padding:0 12px}
 body.stage .board{flex:1;margin:6px 0;gap:10px}
-body.stage .card{max-width:none;width:min(40vw,46vh);aspect-ratio:3/4}
+body.stage .card{max-width:100%;width:auto;height:min(56vh,52vw);aspect-ratio:3/4}
 body.stage .card .name{font-size:clamp(24px,4.5vw,52px)}
 body.stage .vs{font-size:clamp(30px,6vw,64px)}
+body.lobby #tab-play .board,body.lobby #voteZone,body.lobby #playMsg{display:none!important}
+body.lobby #partyBar{flex:1;align-items:center}
+.lobbybox{background:rgba(0,0,0,.25);border-radius:20px;padding:20px 26px;text-align:center}
+.lobbybox .code{font-size:64px;margin:6px 0 12px}.lobbybox .qr{display:inline-block!important}
+body.started #dice,body.started .dicelbl,body.started #undoVote,body.started #reveal{display:none!important}
+.mini{font-weight:800;background:rgba(0,0,0,.25);padding:4px 10px;border-radius:10px}
 /* ---- Vue joueur plein écran ---- */
 body.player.joined{padding:0}
 body.player.joined .table{min-height:100vh;min-height:100dvh;border:0;outline:0;border-radius:0;padding:8px 10px calc(10px + env(safe-area-inset-bottom));max-width:none;display:flex;flex-direction:column}
@@ -143,13 +149,13 @@ body.player.joined nav{margin-bottom:6px}body.player.joined nav button{font-size
 body.player.joined #tab-join:not(.hidden){flex:1;display:flex;flex-direction:column}
 #pView:not(.hidden){flex:1;display:flex;flex-direction:column;gap:8px}
 .phead{color:#fff;font-weight:800;text-align:center;font-size:14px}
-#pView .board{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:6px;margin:0;flex:1;align-items:center}
-#pView .card{width:100%;max-width:none;aspect-ratio:3/4.4;min-height:0;padding:8px}
+#pView .board{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);gap:4px;margin:0;flex:1;min-height:0;justify-items:center;align-items:stretch}
+#pView .card{height:100%;width:auto;max-width:100%;aspect-ratio:3/4;min-height:0;padding:8px}
 #pView .vote-btns{margin-top:auto}
 #pView .card.hasph .name{font-size:clamp(15px,5vw,26px)}
 #pView .card .suit{font-size:40px}
 #pView .card .name{font-size:clamp(18px,6vw,30px)}
-#pView .vs{font-size:28px}
+#pView .vs{font-size:22px;line-height:1}
 #pView .question{font-size:17px;margin:0}
 #pView .vote-btns{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 #pView .vote{padding:14px 4px;font-size:16px}
@@ -194,7 +200,7 @@ body.ingame h1,body.ingame nav{display:none!important}
     <div class="modes-pick" id="modePick"></div>
     <div class="board">
       <div class="card back" id="cardA"><span class="suit">🂠</span><div class="name">?</div></div>
-      <div class="center"><div class="vs">VS</div><button class="dice" id="dice" title="Tirer au sort">🎲</button><div style="color:#fff;font-weight:800">Lancer !</div></div>
+      <div class="center"><div class="vs">VS</div><button class="dice" id="dice" title="Tirer au sort">🎲</button><div class="dicelbl" style="color:#fff;font-weight:800">Lancer !</div></div>
       <div class="card back" id="cardB"><span class="suit">🂠</span><div class="name">?</div></div>
     </div>
     <div id="playMsg"></div>
@@ -396,6 +402,7 @@ function renderVote(){
   $('undoVote').disabled=round.hv==null||round.revealed;
   $('reveal').disabled=round.revealed||!tot;
   $('next').disabled=party?false:!tot;
+  $('next').classList.toggle('hidden',!!(party&&party.started&&!round.revealed));
   $('next').textContent=party?(party.total&&party.num>=party.total?'🏁 Voir le bilan':'▶ Manche suivante'):'✅ Valider & suivant';
   $('reveal').textContent=party?'👀 Révéler maintenant':'👀 Révéler';
   const r=$('results');
@@ -529,7 +536,7 @@ function hostStart(){
   setStage(true); try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{});}catch(e){}
   renderParty();
 }
-function hostStop(){ if(cli){cli.publish(NS+party.code+'/state','',{retain:true});setTimeout(c=>c.end(),500,cli);} cli=null;party=null;setStage(false);
+function hostStop(){ document.body.classList.remove('lobby','started'); if(cli){cli.publish(NS+party.code+'/state','',{retain:true});setTimeout(c=>c.end(),500,cli);} cli=null;party=null;setStage(false);
   try{document.fullscreenElement&&document.exitFullscreen();}catch(e){} renderParty(); renderVote(); }
 function setStage(on){ document.body.classList.toggle('stage',on); }
 // qui doit voter : joueurs connectés (+ l'hôte s'il joue)
@@ -562,18 +569,21 @@ function renderParty(){
     $('nbR').onchange=e=>{S.nbR=+e.target.value;save();}; $('hostGo').onclick=hostStart; return; }
   const link=location.origin+location.pathname+'?code='+party.code, ids=Object.keys(party.players);
   const voted=id=>round&&round.online[id]!=null;
-  el.innerHTML=`<div class="pcode"><div class="code">${party.code}</div></div>
-    <div class="qr" id="qr"></div>
-    <div class="pinfo"><div style="font-weight:800;margin-bottom:6px">${party.ok?`👥 ${ids.length} joueur(s)`:'⏳ Connexion…'}</div>
+  document.body.classList.toggle('lobby',!party.started);
+  document.body.classList.toggle('started',!!party.started);
+  if(!party.started){
+    el.innerHTML=`<div class="lobbybox"><div style="font-weight:800">Rejoins avec le code</div><div class="code">${party.code}</div>
+      <div class="qr" id="qr"></div>
+      <div style="font-weight:800;margin:8px 0">${party.ok?`👥 ${ids.length} joueur(s) connecté(s)`:'⏳ Connexion…'}</div>
+      <div class="row" style="justify-content:center"><button class="btn green" id="launch">▶ Lancer la partie</button><button class="btn small red" id="hostEnd">Quitter</button></div></div>`;
+    $('launch').onclick=()=>{ party.started=true; renderParty(); draw(); };
+    if(window.QRCode) new QRCode($('qr'),{text:link,width:170,height:170}); else $('qr').remove();
+  } else {
+    el.innerHTML=`<span class="mini">Code <b>${party.code}</b></span>
       <div class="chips">${ids.map(id=>`<span class="${voted(id)?'ok':''}">${voted(id)?'✅':'⏳'}</span>`).join('')}</div>
-      <div class="row" style="justify-content:center;margin-top:6px">
-        <label style="font-weight:800;font-size:13px"><input type="checkbox" id="hostPlays" ${party.hostPlays?'checked':''}> Je vote aussi</label>
-        <button class="btn small" id="stageBtn">${document.body.classList.contains('stage')?'⚙️ Réglages':'⛶ Écran de jeu'}</button>
-        <button class="btn small red" id="hostEnd">Terminer</button></div></div>`;
-  $('hostEnd').onclick=()=>{ if(confirm('Terminer la partie en ligne ?')) hostStop(); };
-  $('hostPlays').onchange=e=>{ party.hostPlays=e.target.checked; if(!party.hostPlays&&round) round.hv=null; afterVote(); };
-  $('stageBtn').onclick=()=>{ setStage(!document.body.classList.contains('stage')); renderParty(); };
-  if(window.QRCode) new QRCode($('qr'),{text:link,width:96,height:96}); else $('qr').remove();
+      <button class="btn small red" id="hostEnd">Quitter</button>`;
+  }
+  $('hostEnd').onclick=()=>{ if(confirm('Quitter la partie ?')) hostStop(); };
 }
 
 /* ---------- Côté joueur ---------- */
