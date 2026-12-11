@@ -89,7 +89,11 @@ h2,h3{font-family:'Lilita One';margin:0 0 10px;font-weight:400}
 .list textarea,input[type=text],select{width:100%;font-family:inherit;font-size:15px;border:2px solid var(--ink);border-radius:8px;padding:6px}
 .list textarea{height:54px;resize:vertical}
 .person{display:grid;grid-template-columns:auto minmax(0,1fr) 96px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px dashed #c9b48e}
-.person .pname{font-weight:800;border-color:transparent;background:transparent;padding:3px}
+.person .pname{font:inherit;font-weight:800;text-align:left;border:2px dashed transparent;background:transparent;padding:4px;border-radius:8px;cursor:pointer;color:var(--ink);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.list.x{background:#eee6d4}.list.x h3{color:#6b5a44}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:10px}
+.sheetbox{width:100%;max-width:460px;margin-bottom:env(safe-area-inset-bottom)}
+.shlists{display:flex;flex-direction:column;gap:8px}
 .person .pname:hover,.person .pname:focus{border-color:var(--ink);background:#fff}
 .party{display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 0 14px;color:#fff;text-align:center}
 .code{font-family:'Lilita One';font-size:56px;letter-spacing:8px;background:var(--paper);color:var(--ink);border:4px solid var(--ink);border-radius:16px;padding:2px 18px;box-shadow:0 6px 0 var(--ink)}
@@ -264,7 +268,9 @@ const LIST_DEFS = {
   fp:{name:'Filles — principale',  g:'f', icon:'♥️'},
   gs:{name:'Garçons — secondaire', g:'m', icon:'♣️'},
   fs:{name:'Filles — secondaire',  g:'f', icon:'♦️'},
+  bench:{name:'Réserve — ne tombe jamais', g:'x', icon:'🪑', bench:true},
 };
+function ensureLists(){ for(const k in LIST_DEFS) if(!Array.isArray(S.lists[k])) S.lists[k]=[]; }
 const RULES = {auto:'Auto', both:'G & F', f:'Filles', m:'Garçons'};
 const DEFAULT_OPTS = ['Sur-chope','Fair','Sous-chope'];
 const OPT_EMOJI = ['🚀','🤝','📉'];
@@ -278,7 +284,7 @@ const defaultModes = () => ([
   {id:'m4', emoji:'👑', name:'Mode 4 — Entre principaux', desc:'Uniquement des personnes des listes principales, des deux côtés, en mixte sauf règle perso.',
    A:['gp','fp'], B:['gp','fp'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
-let S = load();
+let S = load(); ensureLists();
 let round = null, shuffling = false;
 const PHOTO_RE=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
 let PH={}; try{ PH=JSON.parse(localStorage.getItem('jdlc-photos'))||{}; }catch(e){}
@@ -436,12 +442,34 @@ function renderModePick(){
 }
 function resetCards(){ ['cardA','cardB'].forEach(id=>{$(id).className='card back';$(id).innerHTML='<span class="suit">🂠</span><div class="name">?</div>';}); $('playMsg').innerHTML=''; }
 
+function movePerson(k,id,to){
+  const i=S.lists[k].findIndex(p=>p.id===id); if(i<0||k===to) return;
+  const [p]=S.lists[k].splice(i,1);
+  if(LIST_DEFS[to].bench){ if(!LIST_DEFS[k].bench) p.g0=LIST_DEFS[k].g; } else delete p.g0;
+  S.lists[to].push(p); listsChanged(); renderLists();
+}
+function openSheet(k,id){
+  const p=S.lists[k].find(x=>x.id===id); if(!p) return;
+  const sh=document.createElement('div'); sh.className='sheet';
+  sh.innerHTML=`<div class="sheetbox panel"><h3>${PH[id]?`<img class="thumb" src="${PH[id]}" style="display:inline-block;vertical-align:middle;margin-right:8px">`:''}${esc(p.name)}</h3>
+    <label><b>Renommer</b></label><div class="row" style="flex-wrap:nowrap"><input type="text" id="shName" value="${esc(p.name)}"><button class="btn small green" id="shOk">OK</button></div>
+    <p style="margin:12px 0 6px"><b>Déplacer vers</b></p>
+    <div class="shlists">${Object.entries(LIST_DEFS).filter(([t])=>t!==k).map(([t,d])=>`<button class="btn small ${d.bench?'':'blue'}" data-to="${t}">${d.icon} ${d.name}</button>`).join('')}</div>
+    <p class="center" style="margin:12px 0 0"><button class="btn small" id="shClose">Fermer</button></p></div>`;
+  document.body.append(sh);
+  const close=()=>sh.remove();
+  sh.onclick=e=>{ if(e.target===sh) close(); };
+  sh.querySelector('#shClose').onclick=close;
+  sh.querySelector('#shOk').onclick=()=>{ const v=sh.querySelector('#shName').value.trim(); if(v){ p.name=v; listsChanged(); renderLists(); } close(); };
+  sh.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{ movePerson(k,id,b.dataset.to); close(); });
+}
 function renderLists(){
+  ensureLists();
   $('lists').innerHTML=Object.entries(LIST_DEFS).map(([k,d])=>`
     <div class="list ${d.g}"><h3>${d.icon} ${d.name}<span class="count-badge">${S.lists[k].length}</span></h3>
       <textarea placeholder="Ajouter des noms…" data-add="${k}"></textarea>
       <button class="btn small green" data-addbtn="${k}" style="margin:6px 0 8px">➕ Ajouter</button>
-      ${S.lists[k].map(p=>`<div class="person"><span class="camw"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${PH[p.id]?`<button class="rmph" data-rmph="${p.id}" title="Enlever la photo">✕</button>`:''}</span><input type="text" class="pname" data-name="${k}:${p.id}" value="${esc(p.name)}">
+      ${S.lists[k].map(p=>`<div class="person"><span class="camw"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${PH[p.id]?`<button class="rmph" data-rmph="${p.id}" title="Enlever la photo">✕</button>`:''}</span><button class="pname" data-move="${k}:${p.id}" title="Toucher pour déplacer ou renommer">${esc(p.name)}${d.bench&&p.g0?` <small>${p.g0==='m'?'♂':'♀'}</small>`:''}</button>
         <select data-rule="${k}:${p.id}">${Object.entries(RULES).map(([r,l])=>`<option value="${r}" ${(p.rule||'auto')===r?'selected':''}>${l}</option>`).join('')}</select>
         <button class="x" data-del="${k}:${p.id}">✕</button></div>`).join('')||'<p class="help">Liste vide</p>'}
     </div>`).join('');
@@ -452,14 +480,14 @@ function renderLists(){
   });
   $('lists').querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('lists').querySelector(`[data-addbtn="${t.dataset.add}"]`).click();}});
   $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;listsChanged();});
-  $('lists').querySelectorAll('[data-name]').forEach(i=>i.onchange=()=>{const[k,id]=i.dataset.name.split(':');const v=i.value.trim();if(!v){i.value=S.lists[k].find(p=>p.id===id).name;return;}S.lists[k].find(p=>p.id===id).name=v;listsChanged();});
+  $('lists').querySelectorAll('[data-move]').forEach(b=>{ const open=e=>{e.preventDefault();const[k,id]=b.dataset.move.split(':');openSheet(k,id);}; b.onclick=open; b.oncontextmenu=open; });
   $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);if(PH[id])setPhoto(id,'');listsChanged();renderLists();});
   $('lists').querySelectorAll('[data-rmph]').forEach(b=>b.onclick=()=>{ setPhoto(b.dataset.rmph,''); renderLists(); });
   $('lists').querySelectorAll('[data-photo]').forEach(i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;try{setPhoto(i.dataset.photo,await toThumb(f));renderLists();}catch(e){alert('Image illisible, essaie une autre photo.');}});
 }
 
 function renderModes(){
-  const checks=(m,side)=>Object.entries(LIST_DEFS).map(([k,d])=>`<label><input type="checkbox" data-m="${m.id}" data-side="${side}" value="${k}" ${m[side].includes(k)?'checked':''}> ${d.icon} ${d.name}</label>`).join('');
+  const checks=(m,side)=>Object.entries(LIST_DEFS).filter(([k,d])=>!d.bench).map(([k,d])=>`<label><input type="checkbox" data-m="${m.id}" data-side="${side}" value="${k}" ${m[side].includes(k)?'checked':''}> ${d.icon} ${d.name}</label>`).join('');
   $('modesEdit').innerHTML=S.modes.map(m=>`
     <div class="mode-card">
       <div class="row" style="justify-content:space-between">
@@ -681,7 +709,7 @@ if(typeof mqtt!=='undefined'){
       seenPh.add(id); if(v&&!PHOTO_RE.test(v)) return; if((PH[id]||'')===v) return; if(v) PH[id]=v; else delete PH[id]; savePH(); rerenderLists(); return; }
     got=true; let d; try{d=JSON.parse(m)}catch(e){return}
     if(!d||!d.lists) return;
-    if((d.ts||0)>(S.listsTs||0)){ S.lists=d.lists; S.listsTs=d.ts; save(); rerenderLists(); renderModePick(); renderModes(); }
+    if((d.ts||0)>(S.listsTs||0)){ S.lists=d.lists; ensureLists(); S.listsTs=d.ts; save(); rerenderLists(); renderModePick(); renderModes(); }
     else if((d.ts||0)<(S.listsTs||0)) pubLists();
   });
 } else setSync('🔴 hors ligne');
