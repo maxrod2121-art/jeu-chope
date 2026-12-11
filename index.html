@@ -84,7 +84,7 @@ h2,h3{font-family:'Lilita One';margin:0 0 10px;font-weight:400}
 .list.m h3{color:var(--blue)}.list.f h3{color:var(--pink)}
 .list textarea,input[type=text],select{width:100%;font-family:inherit;font-size:15px;border:2px solid var(--ink);border-radius:8px;padding:6px}
 .list textarea{height:54px;resize:vertical}
-.person{display:grid;grid-template-columns:1fr 120px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px dashed #c9b48e}
+.person{display:grid;grid-template-columns:auto minmax(0,1fr) 96px auto;gap:6px;align-items:center;padding:5px 0;border-bottom:1px dashed #c9b48e}
 .person .pname{font-weight:800;border-color:transparent;background:transparent;padding:3px}
 .person .pname:hover,.person .pname:focus{border-color:var(--ink);background:#fff}
 .party{display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap;margin:0 0 14px;color:#fff;text-align:center}
@@ -109,6 +109,11 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{border-bottom:2px dashed #c9b48e;padding:6px;text-align:left}
 th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .help{font-size:13px;opacity:.8}
+.cam{cursor:pointer;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:2px dashed var(--ink);border-radius:6px;font-size:18px}
+.thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;display:block}
+.card img.ph{width:72%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:3px solid var(--ink)}
+@media(max-width:640px){.modes-pick{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-bottom:8px;gap:6px}
+ .mode-chip{flex:none;padding:5px 10px;font-size:13px;border-width:2px;box-shadow:0 3px 0 var(--ink)}.mode-chip small{display:none}}
 @media(max-width:640px){.board{grid-template-columns:1fr;}.vs{text-align:center}.card{max-width:200px;aspect-ratio:auto;min-height:180px}.vote-btns{gap:8px}}
 </style>
 </head>
@@ -151,7 +156,7 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
       <div class="vote-btns" id="voteBtns"></div>
       <div class="tally">
         <span class="btn small" id="totalVotes" style="cursor:default">0 vote</span>
-        <button class="btn small" id="undoVote">↩️ Annuler dernier vote</button>
+        <button class="btn small" id="undoVote">↩️ Retirer mon vote</button>
         <button class="btn small yellow" id="reveal">👀 Révéler</button>
         <button class="btn small green" id="next">✅ Valider & suivant</button>
       </div>
@@ -191,7 +196,7 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
       <div class="row" style="justify-content:space-between"><h2>📜 Historique</h2><button class="btn small red" id="clearHist">🗑️ Vider l'historique</button></div>
       <div id="history"></div>
       <h2 style="margin-top:18px">🏆 Classement</h2>
-      <p class="help">Verdicts reçus par chaque personne (la personne de gauche sur le plateau est celle qui « chope »).</p>
+      <p class="help">Total des votes reçus par chaque personne, sur la 1re et la 2e carte. Pour la 2e carte les votes sont vus de son côté : si la 1re « sur-chope », la 2e « sous-chope ».</p>
       <div id="ranking"></div>
     </div>
   </section>
@@ -220,6 +225,18 @@ const defaultModes = () => ([
 ]);
 let S = load();
 let round = null, shuffling = false;
+const PHOTO_RE=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
+let PH={}; try{ PH=JSON.parse(localStorage.getItem('jdlc-photos'))||{}; }catch(e){}
+function savePH(){ try{ localStorage.setItem('jdlc-photos',JSON.stringify(PH)); }catch(e){} }
+function face(id,g){ return PH[id]?`<img class="ph" src="${PH[id]}" alt="">`:`<span class="suit">${g==='m'?'🤵':'👸'}</span>`; }
+function setPhoto(id,data){ if(data) PH[id]=data; else delete PH[id]; savePH();
+  if(typeof lc!=='undefined'&&lc&&lc.connected) lc.publish(NS+'photo/'+id,data,{retain:true,qos:1}); }
+async function toThumb(file){
+  const img=new Image(), url=URL.createObjectURL(file); await new Promise((ok,ko)=>{ img.onload=ok; img.onerror=ko; img.src=url; }); URL.revokeObjectURL(url);
+  const c=document.createElement('canvas'), n=240, sz=Math.min(img.width,img.height); c.width=c.height=n;
+  c.getContext('2d').drawImage(img,(img.width-sz)/2,(img.height-sz)/2,sz,sz,0,0,n,n);
+  return c.toDataURL('image/jpeg',0.72);
+}
 
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); const m2=s.modes.find(m=>m.id==='m2'); if(m2&&m2.A.length===4&&m2.pairing==='regles'){ m2.A=['gp','fp']; m2.desc=defaultModes()[1].desc; }
@@ -302,7 +319,7 @@ function showCard(id,p,blur){
   el.className='card '+p.g+(blur?' shuffling':'');
   const suit=LIST_DEFS[p.list].icon;
   el.innerHTML=`<span class="corner tl">${suit}</span><span class="corner br">${suit}</span>
-    <span class="suit">${p.g==='m'?'🤵':'👸'}</span><div class="name">${esc(p.name)}</div>
+    ${face(p.id,p.g)}<div class="name">${esc(p.name)}</div>
     <span class="tag">${esc(LIST_DEFS[p.list].name)}${p.rule&&p.rule!=='auto'?' · '+RULES[p.rule]:''}</span>`;
 }
 $('dice').onclick=draw;
@@ -314,16 +331,16 @@ function renderVote(){
   $('voteZone').classList.remove('hidden');
   $('question').textContent=`${round.a.name} avec ${round.b.name}, c'est…`;
   const show = round.revealed || !m.secret;
-  $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
+  $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
   $('voteBtns').querySelectorAll('.vote').forEach(b=>b.onclick=()=>{
     if(round.revealed) return;
-    const i=+b.dataset.i; round.votes[i]++; round.log.push(i);
+    const i=+b.dataset.i; round.hv=i;
     b.animate([{transform:'scale(1.08)'},{transform:'scale(1)'}],{duration:180});
     renderVote();
   });
   const T=totals(), tot=T.reduce((a,b)=>a+b,0);
   $('totalVotes').textContent=`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
-  $('undoVote').disabled=!round.log.length||round.revealed;
+  $('undoVote').disabled=round.hv==null||round.revealed;
   $('reveal').disabled=round.revealed||!tot;
   $('next').disabled=!tot;
   const r=$('results');
@@ -331,13 +348,15 @@ function renderVote(){
     r.classList.remove('hidden');
     const colors=['var(--red)','var(--blue)','var(--green)'];
     const v=verdict(T);
-    r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]}</span></div>`).join('')
+    r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
       + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(m.options[v]).toUpperCase()+' !'}</div>`;
     requestAnimationFrame(()=>r.querySelectorAll('.fill').forEach(f=>f.style.width=f.dataset.w+'%'));
   } else r.classList.add('hidden');
 }
+const pct=(x,t)=>t?Math.round(x/t*100)+'%':'0%';
+const fmtV=v=>{const t=v.reduce((a,b)=>a+b,0);return v.map((x,i)=>`${OPT_EMOJI[i]} ${x} (${pct(x,t)})`).join(' ');};
 function verdict(v){ const mx=Math.max(...v); if(!mx) return -1; const w=v.map((x,i)=>x===mx?i:-1).filter(i=>i>=0); return w.length>1?-1:w[0]; }
-$('undoVote').onclick=()=>{ if(!round||!round.log.length) return; round.votes[round.log.pop()]--; renderVote(); };
+$('undoVote').onclick=()=>{ if(!round) return; round.hv=null; renderVote(); };
 $('reveal').onclick=()=>{ round.revealed=true; renderVote(); pub(); };
 $('next').onclick=()=>{
   if(!round) return;
@@ -359,7 +378,7 @@ function renderLists(){
     <div class="list ${d.g}"><h3>${d.icon} ${d.name}<span class="count-badge">${S.lists[k].length}</span></h3>
       <textarea placeholder="Ajouter des noms…" data-add="${k}"></textarea>
       <button class="btn small green" data-addbtn="${k}" style="margin:6px 0 8px">➕ Ajouter</button>
-      ${S.lists[k].map(p=>`<div class="person"><input type="text" class="pname" data-name="${k}:${p.id}" value="${esc(p.name)}">
+      ${S.lists[k].map(p=>`<div class="person"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label><input type="text" class="pname" data-name="${k}:${p.id}" value="${esc(p.name)}">
         <select data-rule="${k}:${p.id}">${Object.entries(RULES).map(([r,l])=>`<option value="${r}" ${(p.rule||'auto')===r?'selected':''}>${l}</option>`).join('')}</select>
         <button class="x" data-del="${k}:${p.id}">✕</button></div>`).join('')||'<p class="help">Liste vide</p>'}
     </div>`).join('');
@@ -371,7 +390,8 @@ function renderLists(){
   $('lists').querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('lists').querySelector(`[data-addbtn="${t.dataset.add}"]`).click();}});
   $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;listsChanged();});
   $('lists').querySelectorAll('[data-name]').forEach(i=>i.onchange=()=>{const[k,id]=i.dataset.name.split(':');const v=i.value.trim();if(!v){i.value=S.lists[k].find(p=>p.id===id).name;return;}S.lists[k].find(p=>p.id===id).name=v;listsChanged();});
-  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);listsChanged();renderLists();});
+  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);if(PH[id])setPhoto(id,'');listsChanged();renderLists();});
+  $('lists').querySelectorAll('[data-photo]').forEach(i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;try{setPhoto(i.dataset.photo,await toThumb(f));renderLists();}catch(e){alert('Image illisible, essaie une autre photo.');}});
 }
 
 function renderModes(){
@@ -419,11 +439,14 @@ $('resetModes').onclick=()=>{if(!confirm('Remettre les modes 1 et 2 par défaut 
 
 function renderHistory(){
   const h=S.history;
-  $('history').innerHTML=h.length?`<table><tr><th>Date</th><th>Mode</th><th>Paire</th><th>Votes</th><th>Verdict</th></tr>${h.map(r=>{const v=verdict(r.votes);return`<tr><td>${new Date(r.date).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(r.modeName)}</td><td><b>${esc(r.a.name)}</b> × <b>${esc(r.b.name)}</b></td><td>${r.votes.map((x,i)=>OPT_EMOJI[i]+' '+x).join(' ')}</td><td><b>${v<0?'Égalité':esc(r.options[v])}</b></td></tr>`}).join('')}</table>`:'<p class="help">Aucune partie jouée pour l\'instant.</p>';
+  $('history').innerHTML=h.length?`<table><tr><th>Date</th><th>Mode</th><th>Paire</th><th>Votes</th><th>Verdict</th></tr>${h.map(r=>{const v=verdict(r.votes);return`<tr><td>${new Date(r.date).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(r.modeName)}</td><td><b>${esc(r.a.name)}</b> × <b>${esc(r.b.name)}</b></td><td>${fmtV(r.votes)}</td><td><b>${v<0?'Égalité':esc(r.options[v])}</b></td></tr>`}).join('')}</table>`:'<p class="help">Aucune partie jouée pour l\'instant.</p>';
   const stats={};
-  h.forEach(r=>{const v=verdict(r.votes);const s=stats[r.a.name]||(stats[r.a.name]={n:0,c:[0,0,0]});s.n++;if(v>=0)s.c[v]++;});
-  const rows=Object.entries(stats).sort((x,y)=>y[1].c[0]-x[1].c[0]||y[1].n-x[1].n);
-  $('ranking').innerHTML=rows.length?`<table><tr><th>Joueur·se</th><th>Parties</th><th>🚀 Sur-chope</th><th>🤝 Fair</th><th>📉 Sous-chope</th></tr>${rows.map(([n,s])=>`<tr><td><b>${esc(n)}</b></td><td>${s.n}</td><td>${s.c[0]}</td><td>${s.c[1]}</td><td>${s.c[2]}</td></tr>`).join('')}</table>`:'<p class="help">—</p>';
+  const add=(name,v)=>{const s=stats[name]||(stats[name]={n:0,c:[0,0,0]});s.n++;v.forEach((x,i)=>s.c[i]+=x);};
+  // 1re carte : votes tels quels ; 2e carte : vu de son côté (sur-chope ↔ sous-chope)
+  h.forEach(r=>{ add(r.a.name,r.votes); add(r.b.name,[r.votes[2],r.votes[1],r.votes[0]]); });
+  const rate=s=>{const t=s.c[0]+s.c[1]+s.c[2];return t?s.c[0]/t:0;};
+  const rows=Object.entries(stats).sort((x,y)=>rate(y[1])-rate(x[1])||y[1].n-x[1].n);
+  $('ranking').innerHTML=rows.length?`<table><tr><th>Personne</th><th>Parties</th><th>🚀 Sur-chope</th><th>🤝 Fair</th><th>📉 Sous-chope</th></tr>${rows.map(([n,s])=>{const t=s.c[0]+s.c[1]+s.c[2];return`<tr><td><b>${esc(n)}</b></td><td>${s.n}</td>${s.c.map(x=>`<td>${x} · ${pct(x,t)}</td>`).join('')}</tr>`}).join('')}</table>`:'<p class="help">—</p>';
 }
 $('clearHist').onclick=()=>{if(confirm('Vider tout l\'historique ? (les paires pourront être retirées)')){S.history=[];save();renderHistory();}};
 
@@ -434,7 +457,7 @@ $('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().the
 const NS='jdlc-x7q2/', BROKER='wss://broker.emqx.io:8084/mqtt';
 let cli=null, party=null;
 const mq=()=>mqtt.connect(BROKER,{clientId:'c'+uid()+uid(),connectTimeout:8000,reconnectPeriod:2000});
-function totals(){ const v=[...round.votes]; Object.values(round.online||{}).forEach(c=>v[c]++); return v; }
+function totals(){ const v=[0,0,0]; if(round.hv!=null) v[round.hv]++; Object.values(round.online||{}).forEach(c=>v[c]++); return v; }
 function hostStart(){
   if(typeof mqtt==='undefined') return $('partyBar').innerHTML='<div class="msg">Pas de connexion internet.</div>';
   const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
@@ -451,7 +474,7 @@ function pub(){
   if(!cli||!party) return;
   const st={ph:!round?'wait':round.revealed?'reveal':'vote', n:Object.keys(party.players).length};
   if(round){ const m=S.modes.find(x=>x.id===round.mode)||mode();
-    Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g},b:{n:round.b.name,g:round.b.g},o:m.options});
+    Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
     if(round.revealed) st.v=totals(); }
   cli.publish(NS+party.code+'/state',JSON.stringify(st),{retain:true});
 }
@@ -484,7 +507,7 @@ function joinParty(){
   let first=true;
   pc.on('message',(t,m)=>{ const s=m.toString(); pst=s?JSON.parse(s):{ph:'end'}; if(first&&s){first=false;hello();} renderPlayer(); });
 }
-function pCard(p){ return `<div class="card ${p.g}"><span class="suit">${p.g==='m'?'🤵':'👸'}</span><div class="name">${esc(p.n)}</div></div>`; }
+function pCard(p){ return `<div class="card ${p.g}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
   const head=`<p class="question" style="font-size:16px">👤 ${esc(pName)} · partie ${esc(pCode)}</p>`;
@@ -528,10 +551,13 @@ function rerenderLists(){
 }
 if(typeof mqtt!=='undefined'){
   lc=mq(); let got=false;
-  lc.on('connect',()=>{ setSync('🟢 en direct'); lc.subscribe(NS+'lists',{qos:1});
+  lc.on('connect',()=>{ setSync('🟢 en direct'); lc.subscribe(NS+'lists',{qos:1}); lc.subscribe(NS+'photo/+',{qos:1});
     setTimeout(()=>{ if(!got&&Object.values(S.lists).some(l=>l.length)) pubLists(); },3000); });
   lc.on('offline',()=>setSync('🔴 hors ligne'));
-  lc.on('message',(t,m)=>{ got=true; let d; try{d=JSON.parse(m)}catch(e){return}
+  lc.on('message',(t,m)=>{
+    if(t.startsWith(NS+'photo/')){ const id=t.slice((NS+'photo/').length), v=m.toString();
+      if(v&&!PHOTO_RE.test(v)) return; if((PH[id]||'')===v) return; if(v) PH[id]=v; else delete PH[id]; savePH(); rerenderLists(); return; }
+    got=true; let d; try{d=JSON.parse(m)}catch(e){return}
     if(!d||!d.lists) return;
     if((d.ts||0)>(S.listsTs||0)){ S.lists=d.lists; S.listsTs=d.ts; save(); rerenderLists(); renderModePick(); renderModes(); }
     else if((d.ts||0)<(S.listsTs||0)) pubLists();
