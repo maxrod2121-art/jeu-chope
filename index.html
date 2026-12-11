@@ -308,8 +308,6 @@ const defaultModes = () => ([
    A:['gp','fp'], B:['gp','fp'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
   {id:'m5', emoji:'💘', name:'Mode 5 — 1 contre 3', desc:'Une personne de la liste principale face à 3 personnes compatibles : avec qui correspond-elle le plus ?', type:'trio',
    A:['gp','fp'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
-  {id:'m6', emoji:'👑', name:'Mode 6 — Roi / Reine', desc:'Une même personne de la liste principale reste sur le trône et affronte tout le monde, un duel après l\'autre.', type:'king',
-   A:['gp','fp'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
 let S = load(); ensureLists();
 let round = null, shuffling = false;
@@ -329,7 +327,7 @@ async function toThumb(file){
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); const m2=s.modes.find(m=>m.id==='m2'); if(m2&&m2.A.length===4&&m2.pairing==='regles'){ m2.A=['gp','fp']; m2.desc=defaultModes()[1].desc; }
     if(!s.modes.some(m=>m.id==='m4')) s.modes.push(defaultModes()[3]);
-    ['m5','m6'].forEach((id,i)=>{ if(!s.modes.some(m=>m.id===id)) s.modes.push(defaultModes()[4+i]); });
+    if(!s.modes.some(m=>m.id==='m5')) s.modes.push(defaultModes()[4]); s.modes=s.modes.filter(m=>m.id!=='m6'&&m.type!=='king');
     const m3=s.modes.find(m=>m.id==='m3'); if(!m3) s.modes.push(defaultModes()[2]); else if(m3.desc.includes('de chacun')) m3.desc=defaultModes()[2].desc; return s; } }catch(e){}
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
@@ -573,7 +571,7 @@ function renderModes(){
       </div>
       <div class="grid">
         <div><label>Nom</label><input type="text" data-f="name" data-m="${m.id}" value="${esc(m.name)}"></div>
-        <div><label>Format</label><select data-f="type" data-m="${m.id}"><option value="" ${!m.type?'selected':''}>Duel</option><option value="trio" ${m.type==='trio'?'selected':''}>1 contre 3</option><option value="king" ${m.type==='king'?'selected':''}>Roi / Reine</option></select></div>
+        <div><label>Format</label><select data-f="type" data-m="${m.id}"><option value="" ${!m.type?'selected':''}>Duel</option><option value="trio" ${m.type==='trio'?'selected':''}>1 contre 3</option></select></div>
         <div><label>Emoji</label><input type="text" data-f="emoji" data-m="${m.id}" value="${esc(m.emoji||'')}"></div>
         <div style="grid-column:1/-1"><label>Description</label><input type="text" data-f="desc" data-m="${m.id}" value="${esc(m.desc||'')}"></div>
         <div class="checks"><label>Pioche A</label>${checks(m,'A')}</div>
