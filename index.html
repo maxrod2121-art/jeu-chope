@@ -281,7 +281,7 @@ let round = null, shuffling = false;
 const PHOTO_RE=/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/;
 let PH={}; try{ PH=JSON.parse(localStorage.getItem('jdlc-photos'))||{}; }catch(e){}
 function savePH(){ try{ localStorage.setItem('jdlc-photos',JSON.stringify(PH)); }catch(e){} }
-function face(id,g){ return PH[id]?`<img class="ph" src="${PH[id]}" alt="">`:`<span class="suit">${g==='m'?'🤵':'👸'}</span>`; }
+function face(id,g){ return PH[id]?`<img class="ph" src="${PH[id]}" alt="">`:''; }
 function setPhoto(id,data){ if(data) PH[id]=data; else delete PH[id]; savePH();
   if(typeof lc!=='undefined'&&lc&&lc.connected) lc.publish(NS+'photo/'+id,data,{retain:true,qos:1}); }
 async function toThumb(file){
