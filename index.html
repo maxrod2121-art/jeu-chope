@@ -433,7 +433,7 @@ function showTrio(){
   $('trioBoard').classList.toggle('hidden',!t);
   if(!t) return;
   const T=totals(), tot=T.reduce((a,b)=>a+b,0), vd=round.revealed?verdict(T):-2;
-  $('trioBoard').innerHTML=`<div class="tcenter">${hostCard(round.a)}</div><div class="tthree">${round.c.map((p,i)=>`<button class="pick ${round.hv===i?'sel':''} ${vd===i?'win':''}" data-i="${i}">${hostCard(p)}${round.revealed?`<span class="pct">${pct(T[i],tot)}</span>`:''}</button>`).join('')}</div>`;
+  $('trioBoard').innerHTML=`<div class="tcenter">${hostCard(round.a)}</div><p class="question" style="margin:0">${round.revealed?trioHTML(round.a.name,round.opts,T):`${esc(round.a.name)} correspond le plus avec…`}</p><div class="tthree">${round.c.map((p,i)=>`<button class="pick ${round.hv===i?'sel':''} ${vd===i?'win':''}" data-i="${i}">${hostCard(p)}${round.revealed?`<span class="pct">${pct(T[i],tot)}</span>`:''}</button>`).join('')}</div>`;
   $('trioBoard').querySelectorAll('.pick').forEach(b=>b.onclick=()=>{ if(round.revealed) return; round.hv=+b.dataset.i; afterVote(); });
 }
 function showCard(id,p,blur){
@@ -464,6 +464,7 @@ function renderVote(){
   const P=progress();
   $('totalVotes').textContent=party?`${party.num?`Manche ${party.num}${party.total?'/'+party.total:''} · `:''}🗳️ ${P.nv}/${P.n} ont voté`:`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
   $('voteBtns').classList.toggle('hidden',!!(party&&!party.hostPlays)||tri);
+  $('question').classList.toggle('hidden',tri);
   if(tri) showTrio();
   $('undoVote').classList.toggle('hidden',!!(party&&!party.hostPlays));
   $('undoVote').disabled=round.hv==null||round.revealed;
