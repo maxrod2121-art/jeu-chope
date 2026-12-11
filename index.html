@@ -128,6 +128,21 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .card.hasph .corner,.card.hasph .tag{display:none}
 /* ---- Écran de jeu (hôte) ---- */
 .orow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:2px dashed #c9b48e}
+.trio{display:flex;flex-direction:column;align-items:center;gap:10px;margin:6px 0 14px}
+.trio .card,.trioP .card{max-width:none;margin:0}
+.tcenter .card{width:min(30vw,170px)}
+.tthree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;max-width:640px}
+.tthree .card{width:100%;aspect-ratio:3/4}
+body.stage .trio{flex:1}body.stage .tcenter .card{width:auto;height:min(30vh,40vw);aspect-ratio:3/4}
+body.stage .tthree .card{height:min(32vh,40vw);width:auto;margin:0 auto}
+.trioP{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:0}
+.trioP .tcenter{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#pView .trioP .tcenter .card{height:min(38vh,66vw);width:auto;aspect-ratio:3/4}
+#pView .trioP .tthree .card{height:auto;width:100%;padding:4px}
+.trioP .tthree{gap:6px}
+.pick{background:none;border:0;padding:0;cursor:pointer;border-radius:16px}
+.pick.sel .card{outline:5px solid var(--yellow);outline-offset:2px}
+#pView .trioP .card .name,#pView .trioP .card.hasph .name{font-size:clamp(12px,3.6vw,22px);word-break:normal;overflow-wrap:normal}
 .chips span.ok{background:var(--green);color:#fff}
 .who{font-size:13px;margin:-2px 0 6px 130px;opacity:.85}
 .res .bar .lbl{width:120px}
@@ -210,6 +225,7 @@ body.ingame h1,body.ingame nav{display:none!important}
       <div class="center"><div class="vs">VS</div><button class="dice" id="dice" title="Tirer au sort">🎲</button><div class="dicelbl" style="color:#fff;font-weight:800">Lancer !</div></div>
       <div class="card back" id="cardB"><span class="suit">🂠</span><div class="name">?</div></div>
     </div>
+    <div class="trio hidden" id="trioBoard"></div>
     <div id="playMsg"></div>
     <div id="voteZone" class="hidden">
       <p class="question" id="question"></p>
@@ -284,6 +300,10 @@ const defaultModes = () => ([
    A:['gp','fp','gs','fs'], B:['gp','fp','gs','fs'], pairing:'strict', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
   {id:'m4', emoji:'👑', name:'Mode 4 — Entre principaux', desc:'Uniquement des personnes des listes principales, des deux côtés, en mixte sauf règle perso.',
    A:['gp','fp'], B:['gp','fp'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
+  {id:'m5', emoji:'💘', name:'Mode 5 — 1 contre 3', desc:'Une personne de la liste principale face à 3 personnes compatibles : avec qui correspond-elle le plus ?', type:'trio',
+   A:['gp','fp'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
+  {id:'m6', emoji:'👑', name:'Mode 6 — Roi / Reine', desc:'Une même personne de la liste principale reste sur le trône et affronte tout le monde, un duel après l\'autre.', type:'king',
+   A:['gp','fp'], B:['gp','fp','gs','fs'], pairing:'regles', noRepeat:true, secret:true, options:[...DEFAULT_OPTS]},
 ]);
 let S = load(); ensureLists();
 let round = null, shuffling = false;
@@ -303,6 +323,7 @@ async function toThumb(file){
 function load(){
   try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.lists){ const m1=s.modes.find(m=>m.id==='m1'); if(m1&&((m1.A.join()==='gp'&&m1.B.join()==='fs')||(m1.A.join()==='gp,fp'&&m1.B.join()==='gs,fs'&&m1.pairing==='mixte'))) Object.assign(m1,defaultModes()[0]); const m2=s.modes.find(m=>m.id==='m2'); if(m2&&m2.A.length===4&&m2.pairing==='regles'){ m2.A=['gp','fp']; m2.desc=defaultModes()[1].desc; }
     if(!s.modes.some(m=>m.id==='m4')) s.modes.push(defaultModes()[3]);
+    ['m5','m6'].forEach((id,i)=>{ if(!s.modes.some(m=>m.id===id)) s.modes.push(defaultModes()[4+i]); });
     const m3=s.modes.find(m=>m.id==='m3'); if(!m3) s.modes.push(defaultModes()[2]); else if(m3.desc.includes('de chacun')) m3.desc=defaultModes()[2].desc; return s; } }catch(e){}
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
@@ -338,7 +359,20 @@ function valid(a,b,m){
   return true;
 }
 const pairKey = (a,b) => [a.key,b.key].sort().join('|');
+const kingOf={};
+function trioCandidates(m){
+  const played=new Set(m.noRepeat?S.history.filter(h=>h.mode===m.id&&!h.archived).map(h=>h.pair):[]);
+  const B=people(m.B);
+  return people(m.A).filter(a=>!played.has('trio:'+a.key)).map(a=>({a,comp:B.filter(b=>valid(a,b,m)),key:'trio:'+a.key})).filter(x=>x.comp.length>=3);
+}
 function candidates(m){
+  if(m.type==='trio') return trioCandidates(m);
+  if(m.type==='king'){ const all=pairCandidates(m); let k=kingOf[m.id];
+    if(!k||!all.some(c=>c.a.id===k)){ const ks=[...new Set(all.map(c=>c.a.id))]; k=kingOf[m.id]=ks[Math.floor(Math.random()*ks.length)]; }
+    return all.filter(c=>c.a.id===k); }
+  return pairCandidates(m);
+}
+function pairCandidates(m){
   const A=people(m.A), B=people(m.B), seen=new Set(), out=[], shared=m.A.length===m.B.length&&m.A.every(l=>m.B.includes(l));
   const played = new Set(m.noRepeat ? S.history.filter(h=>h.mode===m.id&&!h.archived).map(h=>h.pair) : []);
   for(const a of A) for(const b of B){
@@ -362,6 +396,13 @@ function draw(){
     return;
   }
   const pick=c[Math.floor(Math.random()*c.length)];
+  if(m.type==='trio'){
+    const comp=[...pick.comp].sort(()=>Math.random()-.5).slice(0,3);
+    if(party){ party.num++; party.over=false; }
+    round={id:uid(), mode:m.id, type:'trio', a:pick.a, c:comp, opts:comp.map(p=>p.name), pair:pick.key, votes:[0,0,0], online:{}, log:[], revealed:false};
+    showTrio(); renderVote(); pub(); return;
+  }
+  document.querySelector('#tab-play .board').classList.remove('hidden'); $('trioBoard').classList.add('hidden');
   shuffling=true; $('voteZone').classList.add('hidden');
   const d=$('dice'); d.classList.remove('roll'); void d.offsetWidth; d.classList.add('roll');
   const A=people(m.A), B=people(m.B); let n=0;
@@ -379,6 +420,13 @@ function draw(){
     }
   },80);
 }
+const hostCard=p=>`<div class="card ${p.g}${PH[p.id]?' hasph':''}">${face(p.id,p.g)}<div class="name">${esc(p.name)}</div></div>`;
+function showTrio(){
+  const t=round&&round.type==='trio';
+  document.querySelector('#tab-play .board').classList.toggle('hidden',!!t);
+  $('trioBoard').classList.toggle('hidden',!t);
+  if(t) $('trioBoard').innerHTML=`<div class="tcenter">${hostCard(round.a)}</div><div class="tthree">${round.c.map(hostCard).join('')}</div>`;
+}
 function showCard(id,p,blur){
   const el=$(id);
   el.className='card '+p.g+(blur?' shuffling':'')+(PH[p.id]?' hasph':'');
@@ -391,9 +439,11 @@ function renderVote(){
   if(!round){ $('voteZone').classList.add('hidden'); return; }
   const m=S.modes.find(x=>x.id===round.mode)||mode();
   $('voteZone').classList.remove('hidden');
-  if(round.revealed) $('question').innerHTML=duelHTML(round.a.name,round.b.name,m.options,totals()); else $('question').textContent=`${round.a.name}... ${round.b.name}`;
+  const tri=round.type==='trio', O=round.opts||m.options;
+  if(tri) $('question').innerHTML=round.revealed?trioHTML(round.a.name,O,totals()):`${esc(round.a.name)} correspond le plus avec…`;
+  else if(round.revealed) $('question').innerHTML=duelHTML(round.a.name,round.b.name,m.options,totals()); else $('question').textContent=`${round.a.name}... ${round.b.name}`;
   const show = round.revealed || !m.secret;
-  $('voteBtns').innerHTML=m.options.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
+  $('voteBtns').innerHTML=O.map((o,i)=>`<button class="vote v${i} ${round.hv===i?'sel':''}" data-i="${i}"><span class="emoji">${tri?'💘':OPT_EMOJI[i]}</span>${esc(o)}${show?`<span class="count">${totals()[i]}</span>`:''}</button>`).join('');
   $('voteBtns').querySelectorAll('.vote').forEach(b=>b.onclick=()=>{
     if(round.revealed) return;
     if(party&&!party.hostPlays) return;
@@ -416,10 +466,10 @@ function renderVote(){
   if(round.revealed){
     r.classList.remove('hidden');
     const colors=['var(--red)','var(--blue)','var(--green)'];
-    if(party){ r.innerHTML=resultsHTML(m.options,T,null,undefined,true).replace('class="panel res"','class="res"'); return; }
+    if(party){ r.innerHTML=resultsHTML(O,T,null,undefined,true,tri).replace('class="panel res"','class="res"'); return; }
     const v=verdict(T);
-    r.innerHTML=m.options.map((o,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
-      + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':esc(m.options[v]).toUpperCase()+' !'}</div>`;
+    r.innerHTML=O.map((o,i)=>`<div class="bar"><span class="lbl">${tri?'':OPT_EMOJI[i]} ${esc(o)}</span><div class="track"><div class="fill" style="width:0;background:${colors[i]}" data-w="${tot?T[i]/tot*100:0}"></div></div><span>${T[i]} · ${pct(T[i],tot)}</span></div>`).join('')
+      + `<div class="stamp" style="color:${v<0?'#555':colors[v]};border-color:${v<0?'#555':colors[v]}">${v<0?'ÉGALITÉ !':(tri?'💘 ':'')+esc(O[v]).toUpperCase()+' !'}</div>`;
     requestAnimationFrame(()=>r.querySelectorAll('.fill').forEach(f=>f.style.width=f.dataset.w+'%'));
   } else r.classList.add('hidden');
 }
@@ -431,18 +481,21 @@ $('reveal').onclick=()=>{ round.revealed=true; renderVote(); pub(); };
 $('next').onclick=()=>{
   if(!round) return;
   const m=S.modes.find(x=>x.id===round.mode);
-  if(party&&totals().some(x=>x)) party.rounds.push({a:round.a.name,b:round.b.name,v:totals(),o:[...(m?m.options:DEFAULT_OPTS)]});
-  if(totals().some(x=>x)) S.history.unshift({id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair,
+  const tri=round.type==='trio', has=totals().some(x=>x);
+  if(party&&has) party.rounds.push(tri?{type:'trio',a:round.a.name,c:round.opts,v:totals()}:{a:round.a.name,b:round.b.name,v:totals(),o:[...(m?m.options:DEFAULT_OPTS)]});
+  if(has) S.history.unshift(tri?{id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair, type:'trio',
+    a:{name:round.a.name,key:round.a.key}, c:round.opts, votes:totals(), options:[...round.opts]}
+   :{id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair,
     a:{name:round.a.name,key:round.a.key}, b:{name:round.b.name,key:round.b.key}, votes:totals(), options:[...(m?m.options:DEFAULT_OPTS)]});
   save(); round=null; renderVote(); pub(); draw();
 };
 
 /* ---------- Rendu ---------- */
 function renderModePick(){
-  $('modePick').innerHTML=S.modes.map(m=>`<div class="mode-chip ${m.id===S.current?'active':''}" data-id="${m.id}">${esc(m.emoji||'🎯')} ${esc(m.name)}<small>${esc(m.desc||'')} · ${candidates(m).length} paire(s) dispo</small></div>`).join('');
+  $('modePick').innerHTML=S.modes.map(m=>`<div class="mode-chip ${m.id===S.current?'active':''}" data-id="${m.id}">${esc(m.emoji||'🎯')} ${esc(m.name)}<small>${esc(m.desc||'')} · ${candidates(m).length} ${m.type==='trio'?'personne(s)':'duel(s)'} dispo</small></div>`).join('');
   $('modePick').querySelectorAll('.mode-chip').forEach(c=>c.onclick=()=>{S.current=c.dataset.id;save();round=null;renderVote();resetCards();renderModePick();pub();});
 }
-function resetCards(){ ['cardA','cardB'].forEach(id=>{$(id).className='card back';$(id).innerHTML='<span class="suit">🂠</span><div class="name">?</div>';}); $('playMsg').innerHTML=''; }
+function resetCards(){ document.querySelector('#tab-play .board').classList.remove('hidden'); $('trioBoard').classList.add('hidden'); ['cardA','cardB'].forEach(id=>{$(id).className='card back';$(id).innerHTML='<span class="suit">🂠</span><div class="name">?</div>';}); $('playMsg').innerHTML=''; }
 
 function allPeople(){ return Object.values(S.lists).flat(); }
 function findP(id){ return allPeople().find(x=>x.id===id); }
@@ -509,6 +562,7 @@ function renderModes(){
       </div>
       <div class="grid">
         <div><label>Nom</label><input type="text" data-f="name" data-m="${m.id}" value="${esc(m.name)}"></div>
+        <div><label>Format</label><select data-f="type" data-m="${m.id}"><option value="" ${!m.type?'selected':''}>Duel</option><option value="trio" ${m.type==='trio'?'selected':''}>1 contre 3</option><option value="king" ${m.type==='king'?'selected':''}>Roi / Reine</option></select></div>
         <div><label>Emoji</label><input type="text" data-f="emoji" data-m="${m.id}" value="${esc(m.emoji||'')}"></div>
         <div style="grid-column:1/-1"><label>Description</label><input type="text" data-f="desc" data-m="${m.id}" value="${esc(m.desc||'')}"></div>
         <div class="checks"><label>Pioche A</label>${checks(m,'A')}</div>
@@ -528,7 +582,7 @@ function renderModes(){
         </div>
         <div><label>Réponses du sondage</label>${m.options.map((o,i)=>`<input type="text" style="margin-bottom:4px" data-opt="${i}" data-m="${m.id}" value="${esc(o)}">`).join('')}</div>
       </div>
-      <p class="help" style="margin:8px 0 0">🎴 ${candidates(m).length} paire(s) encore disponible(s) avec les listes actuelles.</p>
+      <p class="help" style="margin:8px 0 0">🎴 ${candidates(m).length} ${m.type==='trio'?'personne(s) avec au moins 3 matchs possibles':'duel(s) encore disponible(s)'} avec les listes actuelles.</p>
     </div>`).join('');
   const get=id=>S.modes.find(m=>m.id===id);
   const E=$('modesEdit');
@@ -544,14 +598,15 @@ $('resetModes').onclick=()=>{if(!confirm('Remettre les modes 1 et 2 par défaut 
 
 function renderHistory(){
   const h=S.history;
-  $('history').innerHTML=h.length?`<table><tr><th>Date</th><th>Mode</th><th>Paire</th><th>Votes</th><th>Verdict</th></tr>${h.map(r=>{const v=verdict(r.votes);return`<tr><td>${new Date(r.date).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(r.modeName)}</td><td><b>${esc(r.a.name)}</b> × <b>${esc(r.b.name)}</b></td><td>${fmtV(r.votes)}</td><td><b>${v<0?'Égalité':esc(r.options[v])}</b></td></tr>`}).join('')}</table>`:'<p class="help">Aucune partie jouée pour l\'instant.</p>';
+  $('history').innerHTML=h.length?`<table><tr><th>Date</th><th>Mode</th><th>Paire</th><th>Votes</th><th>Verdict</th></tr>${h.map(r=>{const v=verdict(r.votes);return`<tr><td>${new Date(r.date).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})}</td><td>${esc(r.modeName)}</td><td>${r.type==='trio'?`<b>${esc(r.a.name)}</b> 💘 ${r.c.map(esc).join(' / ')}`:`<b>${esc(r.a.name)}</b> × <b>${esc(r.b.name)}</b>`}</td><td>${r.type==='trio'?r.c.map((n,i)=>`${esc(n)} ${r.votes[i]} (${pct(r.votes[i],r.votes.reduce((a,b)=>a+b,0))})`).join(' · '):fmtV(r.votes)}</td><td><b>${v<0?'Égalité':esc(r.options[v])}</b></td></tr>`}).join('')}</table>`:'<p class="help">Aucune partie jouée pour l\'instant.</p>';
   const stats={};
   const add=(name,v)=>{const s=stats[name]||(stats[name]={n:0,c:[0,0,0]});s.n++;v.forEach((x,i)=>s.c[i]+=x);};
   // 1re carte : votes tels quels ; 2e carte : vu de son côté (sur-chope ↔ sous-chope)
-  h.forEach(r=>{ add(r.a.name,r.votes); add(r.b.name,[r.votes[2],r.votes[1],r.votes[0]]); });
+  h.forEach(r=>{ if(r.type==='trio') return; add(r.a.name,r.votes); add(r.b.name,[r.votes[2],r.votes[1],r.votes[0]]); });
   const rate=s=>{const t=s.c[0]+s.c[1]+s.c[2];return t?s.c[0]/t:0;};
   const rows=Object.entries(stats).sort((x,y)=>rate(y[1])-rate(x[1])||y[1].n-x[1].n);
   $('ranking').innerHTML=rows.length?`<table><tr><th>Personne</th><th>Parties</th><th>🚀 Sur-chope</th><th>🤝 Fair</th><th>📉 Sous-chope</th></tr>${rows.map(([n,s])=>{const t=s.c[0]+s.c[1]+s.c[2];return`<tr><td><b>${esc(n)}</b></td><td>${s.n}</td>${s.c.map(x=>`<td>${x} · ${pct(x,t)}</td>`).join('')}</tr>`}).join('')}</table>`:'<p class="help">—</p>';
+  $('ranking').innerHTML+=matchHTML(h);
 }
 $('clearHist').onclick=()=>{if(confirm('Vider tout l\'historique ? (les paires pourront être retirées)')){S.history=[];save();renderHistory();}};
 
@@ -598,7 +653,8 @@ function pub(){
   const st={ph:party.over?'over':!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv, k:party.num, t:party.total};
   if(party.over) st.rs=party.rounds;
   if(round){ const m=S.modes.find(x=>x.id===round.mode)||mode();
-    Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
+    if(round.type==='trio') Object.assign(st,{r:round.id,tr:1,a:{n:round.a.name,g:round.a.g,id:round.a.id},c:round.c.map(p=>({n:p.name,g:p.g,id:p.id})),o:round.opts});
+    else Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
     if(round.revealed){ st.v=totals(); } }
   cli.publish(NS+party.code+'/state',JSON.stringify(st),{retain:true});
 }
@@ -646,18 +702,24 @@ function joinParty(){
 function pCard(p){ return `<div class="card ${p.g}${PH[p.id]?' hasph':''}">${face(p.id,p.g)}<div class="name">${esc(p.n)}</div></div>`; }
 const VCOL=['var(--red)','var(--blue)','var(--green)'];
 function duelHTML(a,b,o,v){ const vd=verdict(v); return `${esc(a)} <span class="vw">${vd<0?'égalité':esc(o[vd])}</span> ${esc(b)}`; }
-function resultsHTML(o,v,w,mine,noStamp){
+function trioHTML(a,o,v){ const vd=verdict(v); return `${esc(a)} 💘 <span class="vw">${vd<0?'égalité':esc(o[vd])}</span>`; }
+function matchHTML(h){
+  const t=h.filter(r=>r.type==='trio'); if(!t.length) return '';
+  const best={}; t.forEach(r=>{ const b=best[r.a.name||r.a]||(best[r.a.name||r.a]={}); r.c.forEach((n,i)=>b[n]=(b[n]||0)+r.votes[i]); });
+  return `<h3 style="margin-top:14px">💘 Meilleurs matchs</h3><table><tr><th>Personne</th><th>Correspond le plus avec</th></tr>${Object.entries(best).map(([a,b])=>{const tot=Object.values(b).reduce((x,y)=>x+y,0);const [n,c]=Object.entries(b).sort((x,y)=>y[1]-x[1])[0];return `<tr><td><b>${esc(a)}</b></td><td>💘 ${esc(n)} · ${pct(c,tot)}</td></tr>`}).join('')}</table>`;
+}
+function resultsHTML(o,v,w,mine,noStamp,noEmoji){
   const tot=v.reduce((a,b)=>a+b,0), vd=verdict(v), colors=VCOL;
   return `${noStamp?'':`<div class="stamp" style="color:${vd<0?'#555':colors[vd]};border-color:${vd<0?'#555':colors[vd]}">${vd<0?'ÉGALITÉ !':esc(o[vd]).toUpperCase()+' !'}</div>`}
-    <div class="panel res">${o.map((x,i)=>`<div class="bar"><span class="lbl">${OPT_EMOJI[i]} ${esc(x)}</span><div class="track"><div class="fill" style="width:${tot?v[i]/tot*100:0}%;background:${colors[i]}"></div></div><span><b>${pct(v[i],tot)}</b> · ${v[i]}</span></div>
+    <div class="panel res">${o.map((x,i)=>`<div class="bar"><span class="lbl">${noEmoji?'':OPT_EMOJI[i]} ${esc(x)}</span><div class="track"><div class="fill" style="width:${tot?v[i]/tot*100:0}%;background:${colors[i]}"></div></div><span><b>${pct(v[i],tot)}</b> · ${v[i]}</span></div>
       ${w&&w[i]&&w[i].length?`<div class="who">${w[i].map(esc).join(', ')}</div>`:''}`).join('')}
       <p class="center" style="margin:6px 0 0"><b>${tot} vote${tot>1?'s':''}</b>${mine!==undefined?` · toi : ${esc(o[mine])}`:''}</p></div>`;
 }
 function overHTML(rs){
   const st={}, add=(n,v)=>{const x=st[n]||(st[n]=[0,0,0]);v.forEach((c,i)=>x[i]+=c);};
-  rs.forEach(r=>{ add(r.a,r.v); add(r.b,[r.v[2],r.v[1],r.v[0]]); });
+  rs.forEach(r=>{ if(r.type==='trio') return; add(r.a,r.v); add(r.b,[r.v[2],r.v[1],r.v[0]]); });
   const rows=Object.entries(st).map(([n,v])=>[n,v,v[0]+v[1]+v[2]]).sort((x,y)=>(y[1][0]/(y[2]||1))-(x[1][0]/(x[2]||1)));
-  return `<div class="panel over"><h2 class="center">🏁 Bilan de la partie</h2>${rows.length?`<table><tr><th>Personne</th>${OPT_EMOJI.map(e=>`<th>${e}</th>`).join('')}</tr>${rows.map(([n,v,t])=>`<tr><td><b>${esc(n)}</b></td>${v.map(c=>`<td>${pct(c,t)} <small>(${c})</small></td>`).join('')}</tr>`).join('')}</table>`:'<p class="center">Aucune manche jouée.</p>'}</div>`;
+  return `<div class="panel over"><h2 class="center">🏁 Bilan de la partie</h2>${rows.length?`<table><tr><th>Personne</th>${OPT_EMOJI.map(e=>`<th>${e}</th>`).join('')}</tr>${rows.map(([n,v,t])=>`<tr><td><b>${esc(n)}</b></td>${v.map(c=>`<td>${pct(c,t)} <small>(${c})</small></td>`).join('')}</tr>`).join('')}</table>`:(rs.some(r=>r.type==='trio')?'':'<p class="center">Aucune manche jouée.</p>')}${matchHTML(rs.map(r=>({...r,votes:r.v})))}</div>`;
 }
 function finishParty(){
   round=null; party.over=true; renderVote(); resetCards();
@@ -676,12 +738,16 @@ function renderPlayer(){
   if(s.ph==='over') return V.innerHTML=head+overHTML(s.rs||[]);
   const mine=myVotes[s.r];
   let h=fsHint;
-  if(s.ph==='vote'){
+  if(s.tr){
+    if(s.ph==='vote') h+=`<div class="trioP"><div class="tcenter">${pCard(s.a)}</div><p class="question">${esc(s.a.n)} correspond le plus avec…</p>
+      <div class="tthree">${s.c.map((c,i)=>`<button class="pick ${mine===i?'sel':''}" data-i="${i}">${pCard(c)}</button>`).join('')}</div></div>`;
+    else h+=`<div class="rv"><h2 class="duel">${trioHTML(s.a.n,s.o,s.v)}</h2>${resultsHTML(s.o,s.v,null,undefined,true,true)}</div>`;
+  } else if(s.ph==='vote'){
     h+=`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>
       <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
   } else h+=`<div class="rv"><h2 class="duel">${duelHTML(s.a.n,s.b.n,s.o,s.v)}</h2>${resultsHTML(s.o,s.v,null,undefined,true)}</div>`;
   V.innerHTML=h;
-  V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
+  V.querySelectorAll('.vote,.pick').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
 }
 $('jGo').onclick=()=>{ goFS(); joinParty(); };
