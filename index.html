@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#17543a">
 <title>Le Grand Jeu de la Chope</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
@@ -599,7 +602,8 @@ function finishParty(){
 }
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
-  const head=`<div class="phead">🎲 Partie ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
+  const fsHint=canFS()&&!(document.fullscreenElement||document.webkitFullscreenElement)?'<div class="phead" style="opacity:.8;font-size:12px">👆 Touche l\'écran pour le plein écran</div>':'';
+  const head=fsHint+`<div class="phead">🎲 Partie ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
   if(s.ph==='end') return V.innerHTML=head+'<div class="msg">La partie est terminée ! 🎉</div>';
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
@@ -614,10 +618,16 @@ function renderPlayer(){
   V.querySelectorAll('.vote').forEach(b=>b.onclick=()=>{ const c=+b.dataset.i; myVotes[s.r]=c;
     pc.publish(NS+pCode+'/up',JSON.stringify({t:'vote',pid,r:s.r,c})); renderPlayer(); });
 }
-$('jGo').onclick=joinParty;
+$('jGo').onclick=()=>{ goFS(); joinParty(); };
 { const q=new URLSearchParams(location.search).get('code');
   if(q){ document.body.classList.add('player'); $('jCode').value=q.toUpperCase();
-    ['play','lists','modes','history'].forEach(t=>$('tab-'+t).classList.add('hidden')); $('tab-join').classList.remove('hidden'); joinParty(); } }
+    ['play','lists','modes','history'].forEach(t=>$('tab-'+t).classList.add('hidden')); $('tab-join').classList.remove('hidden'); joinParty(); }
+  // téléphone : plein écran dès le premier toucher (le navigateur exige un geste)
+  if(document.body.classList.contains('player')||q) document.addEventListener('pointerdown',goFS,{passive:true}); }
+function canFS(){ const d=document.documentElement; return !!(d.requestFullscreen||d.webkitRequestFullscreen); }
+function goFS(){ const d=document.documentElement; if(document.fullscreenElement||document.webkitFullscreenElement) return;
+  try{ const r=(d.requestFullscreen||d.webkitRequestFullscreen).call(d,{navigationUI:'hide'}); r&&r.catch&&r.catch(()=>{}); }catch(e){} }
+document.addEventListener('fullscreenchange',()=>{ if(pst) renderPlayer(); });
 window.addEventListener('beforeunload',()=>{ if(party) hostStop(); });
 
 /* ---------- Listes partagées en direct ---------- */
