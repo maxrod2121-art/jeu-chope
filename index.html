@@ -328,6 +328,7 @@ function people(listIds){
 const ruleOk = (p,o) => p.rule==='both' ? true : p.rule==='f' ? o.g==='f' : p.rule==='m' ? o.g==='m' : true;
 function valid(a,b,m){
   if(a.key===b.key) return false;
+  if(a.couple===b.id||b.couple===a.id) return false; // couple : jamais ensemble
   if(m.pairing==='libre') return true;
   if(m.pairing==='strict'){ const ok=(p,o)=>(p.rule||'auto')==='auto'?p.g!==o.g:ruleOk(p,o); return ok(a,b); } // seule la préférence du premier tiré compte
   if(!ruleOk(a,b) || !ruleOk(b,a)) return false;
@@ -443,6 +444,14 @@ function renderModePick(){
 }
 function resetCards(){ ['cardA','cardB'].forEach(id=>{$(id).className='card back';$(id).innerHTML='<span class="suit">🂠</span><div class="name">?</div>';}); $('playMsg').innerHTML=''; }
 
+function allPeople(){ return Object.values(S.lists).flat(); }
+function findP(id){ return allPeople().find(x=>x.id===id); }
+function setCouple(id,other){
+  const p=findP(id); if(!p) return;
+  [p.couple,other].forEach(o=>{ const q=o&&findP(o); if(q&&q.couple) { const r=findP(q.couple); if(r) delete r.couple; delete q.couple; } });
+  delete p.couple;
+  const q=other&&findP(other); if(q){ p.couple=q.id; q.couple=p.id; }
+}
 function movePerson(k,id,to){
   const i=S.lists[k].findIndex(p=>p.id===id); if(i<0||k===to) return;
   const [p]=S.lists[k].splice(i,1);
@@ -454,6 +463,8 @@ function openSheet(k,id){
   const sh=document.createElement('div'); sh.className='sheet';
   sh.innerHTML=`<div class="sheetbox panel"><h3>${PH[id]?`<img class="thumb" src="${PH[id]}" style="display:inline-block;vertical-align:middle;margin-right:8px">`:''}${esc(p.name)}</h3>
     <label><b>Renommer</b></label><div class="row" style="flex-wrap:nowrap"><input type="text" id="shName" value="${esc(p.name)}"><button class="btn small green" id="shOk">OK</button></div>
+    <p style="margin:12px 0 6px"><b>💑 En couple avec</b> <span class="help">(ne tomberont jamais ensemble)</span></p>
+    <select id="shCouple"><option value="">— personne —</option>${allPeople().filter(x=>x.id!==id).map(x=>`<option value="${x.id}" ${p.couple===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
     <p style="margin:12px 0 6px"><b>Déplacer vers</b></p>
     <div class="shlists">${Object.entries(LIST_DEFS).filter(([t])=>t!==k).map(([t,d])=>`<button class="btn small ${d.bench?'':'blue'}" data-to="${t}">${d.icon} ${d.name}</button>`).join('')}</div>
     <p class="center" style="margin:12px 0 0"><button class="btn small" id="shClose">Fermer</button></p></div>`;
@@ -462,6 +473,7 @@ function openSheet(k,id){
   sh.onclick=e=>{ if(e.target===sh) close(); };
   sh.querySelector('#shClose').onclick=close;
   sh.querySelector('#shOk').onclick=()=>{ const v=sh.querySelector('#shName').value.trim(); if(v){ p.name=v; listsChanged(); renderLists(); } close(); };
+  sh.querySelector('#shCouple').onchange=e=>{ setCouple(id,e.target.value); listsChanged(); renderLists(); };
   sh.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>{ movePerson(k,id,b.dataset.to); close(); });
 }
 function renderLists(){
@@ -470,7 +482,7 @@ function renderLists(){
     <div class="list ${d.g}"><h3>${d.icon} ${d.name}<span class="count-badge">${S.lists[k].length}</span></h3>
       <textarea placeholder="Ajouter des noms…" data-add="${k}"></textarea>
       <button class="btn small green" data-addbtn="${k}" style="margin:6px 0 8px">➕ Ajouter</button>
-      ${S.lists[k].map(p=>`<div class="person"><span class="camw"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${PH[p.id]?`<button class="rmph" data-rmph="${p.id}" title="Enlever la photo">✕</button>`:''}</span><button class="pname" data-move="${k}:${p.id}" title="Toucher pour déplacer ou renommer">${esc(p.name)}${d.bench&&p.g0?` <small>${p.g0==='m'?'♂':'♀'}</small>`:''}</button>
+      ${S.lists[k].map(p=>`<div class="person"><span class="camw"><label class="cam" title="Ajouter une photo">${PH[p.id]?`<img class="thumb" src="${PH[p.id]}">`:'📷'}<input type="file" accept="image/*" data-photo="${p.id}" hidden></label>${PH[p.id]?`<button class="rmph" data-rmph="${p.id}" title="Enlever la photo">✕</button>`:''}</span><button class="pname" data-move="${k}:${p.id}" title="Toucher pour déplacer ou renommer">${esc(p.name)}${d.bench&&p.g0?` <small>${p.g0==='m'?'♂':'♀'}</small>`:''}${p.couple&&findP(p.couple)?` <small title="En couple avec ${esc(findP(p.couple).name)}">💑 ${esc(findP(p.couple).name)}</small>`:''}</button>
         <select data-rule="${k}:${p.id}">${Object.entries(RULES).map(([r,l])=>`<option value="${r}" ${(p.rule||'auto')===r?'selected':''}>${l}</option>`).join('')}</select>
         <button class="x" data-del="${k}:${p.id}">✕</button></div>`).join('')||'<p class="help">Liste vide</p>'}
     </div>`).join('');
@@ -482,7 +494,7 @@ function renderLists(){
   $('lists').querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('lists').querySelector(`[data-addbtn="${t.dataset.add}"]`).click();}});
   $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;listsChanged();});
   $('lists').querySelectorAll('[data-move]').forEach(b=>{ const open=e=>{e.preventDefault();const[k,id]=b.dataset.move.split(':');openSheet(k,id);}; b.onclick=open; b.oncontextmenu=open; });
-  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);if(PH[id])setPhoto(id,'');listsChanged();renderLists();});
+  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');setCouple(id,'');S.lists[k]=S.lists[k].filter(p=>p.id!==id);if(PH[id])setPhoto(id,'');listsChanged();renderLists();});
   $('lists').querySelectorAll('[data-rmph]').forEach(b=>b.onclick=()=>{ setPhoto(b.dataset.rmph,''); renderLists(); });
   $('lists').querySelectorAll('[data-photo]').forEach(i=>i.onchange=async()=>{const f=i.files[0];if(!f)return;try{setPhoto(i.dataset.photo,await toThumb(f));renderLists();}catch(e){alert('Image illisible, essaie une autre photo.');}});
 }
