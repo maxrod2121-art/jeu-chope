@@ -93,7 +93,7 @@ h2,h3{font-family:'Lilita One';margin:0 0 10px;font-weight:400}
 .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:420px}
 .chips span{background:var(--yellow);color:var(--ink);border:2px solid var(--ink);border-radius:99px;padding:2px 10px;font-weight:800;font-size:14px}
 .vote.sel{outline:5px solid var(--yellow);outline-offset:3px}
-body.player nav,body.player .subtitle{display:none}
+body.player .subtitle,body.player nav button:not([data-tab=join]):not([data-tab=lists]){display:none}
 #pView .board{grid-template-columns:1fr auto 1fr}
 #pView .card{max-width:150px;min-height:150px;aspect-ratio:auto}
 #pView .card .name{font-size:22px}
@@ -161,7 +161,8 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
 
   <section id="tab-lists" class="hidden">
     <div class="panel">
-      <h2>📋 Les listes</h2>
+      <h2>📋 Les listes <span class="count-badge" id="syncState">⏳ connexion…</span></h2>
+      <p class="help">Les listes sont <b>partagées en direct</b> : tout le monde qui ouvre le site (PC ou téléphone) voit et modifie les mêmes listes.</p>
       <p class="help">Ajoute des noms (un par ligne ou séparés par des virgules). La colonne <b>Règle</b> dit avec qui la personne peut être mélangée :
         <b>Auto</b> = sexe opposé, <b>G & F</b> = garçons ou filles, <b>Filles</b> = filles uniquement, <b>Garçons</b> = garçons uniquement.</p>
       <div class="lists" id="lists"></div>
@@ -227,7 +228,7 @@ function load(){
   const lists = {}; for(const k in LIST_DEFS) lists[k]=[];
   return {lists, modes:defaultModes(), current:'m1', history:[]};
 }
-function save(){ localStorage.setItem(KEY, JSON.stringify(S)); }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 const uid = () => Math.random().toString(36).slice(2,9);
 const esc = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $ = id => document.getElementById(id);
@@ -365,12 +366,12 @@ function renderLists(){
   $('lists').querySelectorAll('[data-addbtn]').forEach(b=>b.onclick=()=>{
     const k=b.dataset.addbtn, ta=$('lists').querySelector(`[data-add="${k}"]`);
     ta.value.split(/[\n,;]+/).map(s=>s.trim()).filter(Boolean).forEach(n=>S.lists[k].push({id:uid(),name:n,rule:'auto'}));
-    save(); renderLists();
+    listsChanged(); renderLists();
   });
   $('lists').querySelectorAll('textarea').forEach(t=>t.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('lists').querySelector(`[data-addbtn="${t.dataset.add}"]`).click();}});
-  $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;save();});
-  $('lists').querySelectorAll('[data-name]').forEach(i=>i.onchange=()=>{const[k,id]=i.dataset.name.split(':');const v=i.value.trim();if(!v){i.value=S.lists[k].find(p=>p.id===id).name;return;}S.lists[k].find(p=>p.id===id).name=v;save();});
-  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);save();renderLists();});
+  $('lists').querySelectorAll('[data-rule]').forEach(s=>s.onchange=()=>{const[k,id]=s.dataset.rule.split(':');S.lists[k].find(p=>p.id===id).rule=s.value;listsChanged();});
+  $('lists').querySelectorAll('[data-name]').forEach(i=>i.onchange=()=>{const[k,id]=i.dataset.name.split(':');const v=i.value.trim();if(!v){i.value=S.lists[k].find(p=>p.id===id).name;return;}S.lists[k].find(p=>p.id===id).name=v;listsChanged();});
+  $('lists').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{const[k,id]=b.dataset.del.split(':');S.lists[k]=S.lists[k].filter(p=>p.id!==id);listsChanged();renderLists();});
 }
 
 function renderModes(){
@@ -427,7 +428,7 @@ function renderHistory(){
 $('clearHist').onclick=()=>{if(confirm('Vider tout l\'historique ? (les paires pourront être retirées)')){S.history=[];save();renderHistory();}};
 
 $('exportBtn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,2)],{type:'application/json'}));a.download='jeu-chope.json';a.click();};
-$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.lists)throw 0;S=d;save();render();alert('Import réussi !');}catch(_){alert('Fichier invalide.');}});};
+$('importFile').onchange=e=>{const f=e.target.files[0];if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!d.lists)throw 0;S=d;listsChanged();render();alert('Import réussi !');}catch(_){alert('Fichier invalide.');}});};
 
 /* ---------- En ligne (relais MQTT public) ---------- */
 const NS='jdlc-x7q2/', BROKER='wss://broker.emqx.io:8084/mqtt';
@@ -512,6 +513,30 @@ $('jGo').onclick=joinParty;
   if(q){ document.body.classList.add('player'); $('jCode').value=q.toUpperCase();
     ['play','lists','modes','history'].forEach(t=>$('tab-'+t).classList.add('hidden')); $('tab-join').classList.remove('hidden'); } }
 window.addEventListener('beforeunload',()=>{ if(party) hostStop(); });
+
+/* ---------- Listes partagées en direct ---------- */
+let lc=null;
+function listsChanged(){ S.listsTs=Date.now(); save(); pubLists(); renderModePick(); }
+function pubLists(){ if(lc&&lc.connected) lc.publish(NS+'lists',JSON.stringify({lists:S.lists,ts:S.listsTs||0}),{retain:true,qos:1}); }
+function setSync(t){ const e=$('syncState'); if(e) e.textContent=t; }
+function rerenderLists(){
+  // garde le champ en cours d'édition
+  const a=document.activeElement, key=a&&a.closest&&a.closest('#lists')?(a.dataset.name?'[data-name="'+a.dataset.name+'"]':a.dataset.add?'[data-add="'+a.dataset.add+'"]':null):null;
+  const val=key&&a.value, sel=key&&a.selectionStart;
+  renderLists();
+  if(key){ const n=$('lists').querySelector(key); if(n){ n.value=val; n.focus(); try{n.setSelectionRange(sel,sel);}catch(e){} } }
+}
+if(typeof mqtt!=='undefined'){
+  lc=mq(); let got=false;
+  lc.on('connect',()=>{ setSync('🟢 en direct'); lc.subscribe(NS+'lists',{qos:1});
+    setTimeout(()=>{ if(!got&&Object.values(S.lists).some(l=>l.length)) pubLists(); },3000); });
+  lc.on('offline',()=>setSync('🔴 hors ligne'));
+  lc.on('message',(t,m)=>{ got=true; let d; try{d=JSON.parse(m)}catch(e){return}
+    if(!d||!d.lists) return;
+    if((d.ts||0)>(S.listsTs||0)){ S.lists=d.lists; S.listsTs=d.ts; save(); rerenderLists(); renderModePick(); renderModes(); }
+    else if((d.ts||0)<(S.listsTs||0)) pubLists();
+  });
+} else setSync('🔴 hors ligne');
 
 function render(){ renderParty(); renderModePick(); renderLists(); renderModes(); renderHistory(); }
 render();
