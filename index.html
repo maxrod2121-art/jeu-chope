@@ -590,9 +590,10 @@ function resultsHTML(o,v,w,mine){
       <p class="center" style="margin:6px 0 0"><b>${tot} vote${tot>1?'s':''}</b>${mine!==undefined?` · toi : ${esc(o[mine])}`:''}</p></div>`;
 }
 function overHTML(rs){
-  const colors=['var(--red)','var(--blue)','var(--green)'];
-  return `<div class="panel over"><h2 class="center">🏁 Fin de la partie !</h2>${rs.length?rs.map((r,i)=>{const t=r.v.reduce((a,b)=>a+b,0),v=verdict(r.v);
-    return `<div class="orow"><span>${i+1}. <b>${esc(r.a)}</b> × <b>${esc(r.b)}</b></span><b style="color:${v<0?'#555':colors[v]}">${v<0?'Égalité':OPT_EMOJI[v]+' '+esc(r.o[v])+' '+pct(r.v[v],t)}</b></div>`}).join(''):'<p class="center">Aucune manche jouée.</p>'}</div>`;
+  const st={}, add=(n,v)=>{const x=st[n]||(st[n]=[0,0,0]);v.forEach((c,i)=>x[i]+=c);};
+  rs.forEach(r=>{ add(r.a,r.v); add(r.b,[r.v[2],r.v[1],r.v[0]]); });
+  const rows=Object.entries(st).map(([n,v])=>[n,v,v[0]+v[1]+v[2]]).sort((x,y)=>(y[1][0]/(y[2]||1))-(x[1][0]/(x[2]||1)));
+  return `<div class="panel over"><h2 class="center">🏁 Bilan de la partie</h2>${rows.length?`<table><tr><th>Personne</th>${OPT_EMOJI.map(e=>`<th>${e}</th>`).join('')}</tr>${rows.map(([n,v,t])=>`<tr><td><b>${esc(n)}</b></td>${v.map(c=>`<td>${pct(c,t)} <small>(${c})</small></td>`).join('')}</tr>`).join('')}</table>`:'<p class="center">Aucune manche jouée.</p>'}</div>`;
 }
 function finishParty(){
   round=null; party.over=true; renderVote(); resetCards();
