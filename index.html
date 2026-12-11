@@ -113,6 +113,7 @@ th{font-family:'Lilita One';font-weight:400;font-size:16px}
 .thumb{width:34px;height:34px;border-radius:6px;object-fit:cover;display:block}
 .card img.ph{width:72%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:3px solid var(--ink)}
 /* ---- Écran de jeu (hôte) ---- */
+.orow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:6px 0;border-bottom:2px dashed #c9b48e}
 .chips span.ok{background:var(--green);color:#fff}
 .who{font-size:13px;margin:-2px 0 6px 130px;opacity:.85}
 .res .bar .lbl{width:120px}
@@ -323,6 +324,7 @@ function candidates(m){
 }
 function draw(){
   if(shuffling) return;
+  if(party&&party.total&&party.num>=party.total) return finishParty();
   const m=mode(), c=candidates(m);
   $('playMsg').innerHTML='';
   if(!c.length){
@@ -343,6 +345,7 @@ function draw(){
       clearInterval(t); shuffling=false;
       ['cardA','cardB'].forEach(id=>$(id).classList.remove('shuffling'));
       showCard('cardA',pick.a); showCard('cardB',pick.b);
+      if(party){ party.num++; party.over=false; }
       round={id:uid(), mode:m.id, a:pick.a, b:pick.b, pair:pick.key, votes:[0,0,0], online:{}, log:[], revealed:false};
       renderVote(); pub();
     }
@@ -375,13 +378,13 @@ function renderVote(){
   });
   const T=totals(), tot=T.reduce((a,b)=>a+b,0);
   const P=progress();
-  $('totalVotes').textContent=party?`🗳️ ${P.nv}/${P.n} ont voté`:`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
+  $('totalVotes').textContent=party?`${party.num?`Manche ${party.num}${party.total?'/'+party.total:''} · `:''}🗳️ ${P.nv}/${P.n} ont voté`:`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
   $('voteBtns').classList.toggle('hidden',!!(party&&!party.hostPlays));
   $('undoVote').classList.toggle('hidden',!!(party&&!party.hostPlays));
   $('undoVote').disabled=round.hv==null||round.revealed;
   $('reveal').disabled=round.revealed||!tot;
   $('next').disabled=party?false:!tot;
-  $('next').textContent=party?'▶ Manche suivante':'✅ Valider & suivant';
+  $('next').textContent=party?(party.total&&party.num>=party.total?'🏁 Voir le bilan':'▶ Manche suivante'):'✅ Valider & suivant';
   $('reveal').textContent=party?'👀 Révéler maintenant':'👀 Révéler';
   const r=$('results');
   if(round.revealed){
@@ -402,6 +405,7 @@ $('reveal').onclick=()=>{ round.revealed=true; renderVote(); pub(); };
 $('next').onclick=()=>{
   if(!round) return;
   const m=S.modes.find(x=>x.id===round.mode);
+  if(party&&totals().some(x=>x)) party.rounds.push({a:round.a.name,b:round.b.name,v:totals(),o:[...(m?m.options:DEFAULT_OPTS)]});
   if(totals().some(x=>x)) S.history.unshift({id:uid(), date:Date.now(), mode:round.mode, modeName:m?m.name:'?', pair:round.pair,
     a:{name:round.a.name,key:round.a.key}, b:{name:round.b.name,key:round.b.key}, votes:totals(), options:[...(m?m.options:DEFAULT_OPTS)]});
   save(); round=null; renderVote(); pub(); draw();
@@ -502,7 +506,7 @@ function totals(){ const v=[0,0,0]; if(round.hv!=null) v[round.hv]++; Object.val
 function hostStart(){
   if(typeof mqtt==='undefined') return $('partyBar').innerHTML='<div class="msg">Pas de connexion internet.</div>';
   const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random()*24|0]).join('');
-  party={code,players:{},ok:false,hostPlays:true}; cli=mq();
+  party={code,players:{},ok:false,hostPlays:true,total:S.nbR??10,num:0,rounds:[],over:false}; cli=mq();
   cli.on('connect',()=>{party.ok=true;cli.subscribe(NS+code+'/up');pub();renderParty();});
   cli.on('message',(t,m)=>{let d;try{d=JSON.parse(m)}catch(e){return}
     if(d.t==='join'&&d.pid){party.players[d.pid]=String(d.name||'?').slice(0,20);renderParty();pub();}
@@ -531,7 +535,8 @@ function autoReveal(){
 function pub(){
   if(!cli||!party) return;
   const p=progress();
-  const st={ph:!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv};
+  const st={ph:party.over?'over':!round?'wait':round.revealed?'reveal':'vote', n:p.n, nv:p.nv, k:party.num, t:party.total};
+  if(party.over) st.rs=party.rounds;
   if(round){ const m=S.modes.find(x=>x.id===round.mode)||mode();
     Object.assign(st,{r:round.id,a:{n:round.a.name,g:round.a.g,id:round.a.id},b:{n:round.b.name,g:round.b.g,id:round.b.id},o:m.options});
     if(round.revealed){ st.v=totals(); } }
@@ -539,7 +544,9 @@ function pub(){
 }
 function renderParty(){
   const el=$('partyBar');
-  if(!party){ el.innerHTML='<button class="btn yellow" id="hostGo">🌐 Créer une partie en ligne</button>'; $('hostGo').onclick=hostStart; return; }
+  if(!party){ el.innerHTML=`<label style="font-weight:800">Manches : <select id="nbR" style="width:auto;display:inline-block">${[5,10,15,20,30,0].map(n=>`<option value="${n}" ${n===(S.nbR??10)?'selected':''}>${n||'∞'}</option>`).join('')}</select></label>
+      <button class="btn yellow" id="hostGo">🌐 Créer une partie en ligne</button>`;
+    $('nbR').onchange=e=>{S.nbR=+e.target.value;save();}; $('hostGo').onclick=hostStart; return; }
   const link=location.origin+location.pathname+'?code='+party.code, ids=Object.keys(party.players);
   const voted=id=>round&&round.online[id]!=null;
   el.innerHTML=`<div class="pcode"><div class="code">${party.code}</div></div>
@@ -582,12 +589,24 @@ function resultsHTML(o,v,w,mine){
       ${w&&w[i]&&w[i].length?`<div class="who">${w[i].map(esc).join(', ')}</div>`:''}`).join('')}
       <p class="center" style="margin:6px 0 0"><b>${tot} vote${tot>1?'s':''}</b>${mine!==undefined?` · toi : ${esc(o[mine])}`:''}</p></div>`;
 }
+function overHTML(rs){
+  const colors=['var(--red)','var(--blue)','var(--green)'];
+  return `<div class="panel over"><h2 class="center">🏁 Fin de la partie !</h2>${rs.length?rs.map((r,i)=>{const t=r.v.reduce((a,b)=>a+b,0),v=verdict(r.v);
+    return `<div class="orow"><span>${i+1}. <b>${esc(r.a)}</b> × <b>${esc(r.b)}</b></span><b style="color:${v<0?'#555':colors[v]}">${v<0?'Égalité':OPT_EMOJI[v]+' '+esc(r.o[v])+' '+pct(r.v[v],t)}</b></div>`}).join(''):'<p class="center">Aucune manche jouée.</p>'}</div>`;
+}
+function finishParty(){
+  round=null; party.over=true; renderVote(); resetCards();
+  $('playMsg').innerHTML=overHTML(party.rounds)+'<p class="center"><button class="btn yellow" id="again">🔁 Rejouer (même code)</button></p>';
+  $('again').onclick=()=>{ party.num=0; party.rounds=[]; party.over=false; $('playMsg').innerHTML=''; pub(); draw(); };
+  pub();
+}
 function renderPlayer(){
   const V=$('pView'), s=pst||{};
-  const head=`<div class="phead">👤 ${esc(pName)} · ${esc(pCode)}${s.n?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
+  const head=`<div class="phead">👤 ${esc(pName)} · ${esc(pCode)}${s.k&&s.ph!=='over'?` · Manche ${s.k}${s.t?'/'+s.t:''}`:''}${s.n&&s.ph==='vote'?` · ${s.nv||0}/${s.n} ont voté`:''}</div>`;
   if(s.ph==='none') return V.innerHTML=head+'<div class="msg">Aucune partie avec ce code pour l\'instant… attends que l\'hôte la lance.</div>';
   if(s.ph==='end') return V.innerHTML=head+'<div class="msg">La partie est terminée ! 🎉</div>';
   if(s.ph==='wait') return V.innerHTML=head+'<div class="msg">🎲 En attente du prochain tirage…</div>';
+  if(s.ph==='over') return V.innerHTML=head+overHTML(s.rs||[]);
   const mine=myVotes[s.r];
   let h=head+`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>`;
   if(s.ph==='vote'){
