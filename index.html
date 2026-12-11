@@ -137,11 +137,17 @@ body.stage .trio{flex:1}body.stage .tcenter .card{width:auto;height:min(30vh,40v
 body.stage .tthree .card{height:min(32vh,40vw);width:auto;margin:0 auto}
 .trioP{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;min-height:0}
 .trioP .tcenter{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
-#pView .trioP .tcenter .card{height:min(38vh,66vw);width:auto;aspect-ratio:3/4}
+#pView .trioP .tcenter .card{height:min(26vh,50vw);width:auto;aspect-ratio:3/4}
+#pView .trioP .tthree{flex:1.4;min-height:0;align-items:center}
 #pView .trioP .tthree .card{height:auto;width:100%;padding:4px}
 .trioP .tthree{gap:6px}
 .pick{background:none;border:0;padding:0;cursor:pointer;border-radius:16px}
+.pick{position:relative;transition:transform .15s}
+.pick:active{transform:scale(.96)}
 .pick.sel .card{outline:5px solid var(--yellow);outline-offset:2px}
+.pick.sel::after{content:'✓';position:absolute;top:-8px;right:-8px;width:30px;height:30px;border-radius:50%;background:var(--yellow);border:3px solid var(--ink);font-weight:900;display:flex;align-items:center;justify-content:center;color:var(--ink)}
+.pick.win .card{outline:6px solid var(--yellow);outline-offset:3px}
+.pick .pct{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%);background:var(--yellow);border:3px solid var(--ink);border-radius:99px;padding:0 10px;font-family:'Lilita One';font-size:18px;color:var(--ink)}
 #pView .trioP .card .name,#pView .trioP .card.hasph .name{font-size:clamp(12px,3.6vw,22px);word-break:normal;overflow-wrap:normal}
 .chips span.ok{background:var(--green);color:#fff}
 .who{font-size:13px;margin:-2px 0 6px 130px;opacity:.85}
@@ -425,7 +431,10 @@ function showTrio(){
   const t=round&&round.type==='trio';
   document.querySelector('#tab-play .board').classList.toggle('hidden',!!t);
   $('trioBoard').classList.toggle('hidden',!t);
-  if(t) $('trioBoard').innerHTML=`<div class="tcenter">${hostCard(round.a)}</div><div class="tthree">${round.c.map(hostCard).join('')}</div>`;
+  if(!t) return;
+  const T=totals(), tot=T.reduce((a,b)=>a+b,0), vd=round.revealed?verdict(T):-2;
+  $('trioBoard').innerHTML=`<div class="tcenter">${hostCard(round.a)}</div><div class="tthree">${round.c.map((p,i)=>`<button class="pick ${round.hv===i?'sel':''} ${vd===i?'win':''}" data-i="${i}">${hostCard(p)}${round.revealed?`<span class="pct">${pct(T[i],tot)}</span>`:''}</button>`).join('')}</div>`;
+  $('trioBoard').querySelectorAll('.pick').forEach(b=>b.onclick=()=>{ if(round.revealed) return; round.hv=+b.dataset.i; afterVote(); });
 }
 function showCard(id,p,blur){
   const el=$(id);
@@ -454,7 +463,8 @@ function renderVote(){
   const T=totals(), tot=T.reduce((a,b)=>a+b,0);
   const P=progress();
   $('totalVotes').textContent=party?`${party.num?`Manche ${party.num}${party.total?'/'+party.total:''} · `:''}🗳️ ${P.nv}/${P.n} ont voté`:`${tot} vote${tot>1?'s':''}${m.secret&&!round.revealed?' (secrets 🤫)':''}`;
-  $('voteBtns').classList.toggle('hidden',!!(party&&!party.hostPlays));
+  $('voteBtns').classList.toggle('hidden',!!(party&&!party.hostPlays)||tri);
+  if(tri) showTrio();
   $('undoVote').classList.toggle('hidden',!!(party&&!party.hostPlays));
   $('undoVote').disabled=round.hv==null||round.revealed;
   $('reveal').disabled=round.revealed||!tot;
@@ -741,7 +751,8 @@ function renderPlayer(){
   if(s.tr){
     if(s.ph==='vote') h+=`<div class="trioP"><div class="tcenter">${pCard(s.a)}</div><p class="question">${esc(s.a.n)} correspond le plus avec…</p>
       <div class="tthree">${s.c.map((c,i)=>`<button class="pick ${mine===i?'sel':''}" data-i="${i}">${pCard(c)}</button>`).join('')}</div></div>`;
-    else h+=`<div class="rv"><h2 class="duel">${trioHTML(s.a.n,s.o,s.v)}</h2>${resultsHTML(s.o,s.v,null,undefined,true,true)}</div>`;
+    else { const tot=s.v.reduce((a,b)=>a+b,0), vd=verdict(s.v);
+      h+=`<div class="rv"><h2 class="duel">${trioHTML(s.a.n,s.o,s.v)}</h2><div class="trioP" style="flex:none"><div class="tthree">${s.c.map((c,i)=>`<div class="pick ${vd===i?'win':''}">${pCard(c)}<span class="pct">${pct(s.v[i],tot)}</span></div>`).join('')}</div></div><p class="center" style="color:#fff;font-weight:800">${tot} vote${tot>1?'s':''}</p></div>`; }
   } else if(s.ph==='vote'){
     h+=`<div class="board">${pCard(s.a)}<div class="vs">VS</div>${pCard(s.b)}</div>
       <div class="vote-btns">${s.o.map((o,i)=>`<button class="vote v${i} ${mine===i?'sel':''}" data-i="${i}"><span class="emoji">${OPT_EMOJI[i]}</span>${esc(o)}</button>`).join('')}</div>`;
